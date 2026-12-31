@@ -207,9 +207,13 @@ export function EquipCompanionModal({
         {completedBot ? (
           <div
             data-testid="apps-equip-success"
-            className="space-y-4 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5 text-center"
+            className="space-y-4 rounded-2xl border p-5 text-center"
+            style={{
+              backgroundColor: 'var(--mo-tone-success-bg)',
+              borderColor: 'var(--mo-tone-success-border)',
+            }}
           >
-            <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
+            <CheckCircle2 className="mx-auto h-8 w-8" style={{ color: 'var(--mo-tone-success-icon)' }} />
             <div className="space-y-1">
               <div className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                 {mode === 'create'
@@ -266,7 +270,14 @@ export function EquipCompanionModal({
             />
 
             {error && (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+              <div
+                className="rounded-xl border px-3 py-2 text-xs"
+                style={{
+                  backgroundColor: 'var(--mo-tone-danger-bg)',
+                  borderColor: 'var(--mo-tone-danger-border)',
+                  color: 'var(--mo-tone-danger-fg)',
+                }}
+              >
                 {error}
               </div>
             )}

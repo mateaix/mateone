@@ -84,18 +84,18 @@ function ComboBadgeWithPicker({
           e.stopPropagation();
           onToggleOpen();
         }}
-        className="group relative cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+        className="group relative cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mo-border-focus)]"
         title={label}
         aria-label={label}
         aria-expanded={open}
       >
         <ComboGroupBadge color={color} size="md" live={open} />
         <span
-          className="absolute -bottom-0.5 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full border shadow-sm transition-transform group-hover:scale-110"
+          className={`absolute -bottom-0.5 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full border shadow-sm transition-all group-hover:opacity-100 group-focus-visible:opacity-100 ${open ? 'opacity-100' : 'opacity-0'}`}
           style={{
             backgroundColor: 'var(--mo-bg-surface)',
             borderColor: 'var(--mo-border-default)',
-            color: COMBO_COLOR_THEMES[color].accent,
+            color: 'var(--mo-fg-muted)',
           }}
         >
           <Palette className="h-2.5 w-2.5" />
@@ -126,10 +126,10 @@ function ComboBadgeWithPicker({
                 aria-pressed={active}
                 className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110"
                 style={{
-                  background: `linear-gradient(135deg, ${swatchTheme.light}, ${swatchTheme.mid})`,
+                  backgroundColor: swatchTheme.mid,
                   boxShadow: active
-                    ? `0 0 0 2px var(--mo-bg-surface), 0 0 0 3.5px ${swatchTheme.accent}, 0 2px 6px ${swatchTheme.glow}`
-                    : `0 2px 5px ${swatchTheme.glow}`,
+                    ? '0 0 0 2px var(--mo-bg-surface), 0 0 0 3.5px var(--mo-border-focus)'
+                    : 'inset 0 0 0 1px rgba(0, 0, 0, 0.08)',
                 }}
               >
                 {active && <Check className="h-3 w-3 text-white" />}
@@ -365,7 +365,12 @@ export function AppsView({
 
       {notice && (
         <div
-          className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+          className="rounded-xl border px-3.5 py-2 text-xs font-medium"
+          style={{
+            backgroundColor: 'var(--mo-tone-success-bg)',
+            borderColor: 'var(--mo-tone-success-border)',
+            color: 'var(--mo-tone-success-fg)',
+          }}
           role="status"
         >
           {notice}
@@ -456,10 +461,11 @@ export function AppsView({
                 <div
                   key={combo.id}
                   data-testid={`saved-combo-${combo.id}`}
-                  className="flex h-full flex-col justify-between gap-3 rounded-2xl border p-4"
+                  className="flex h-full flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors hover:border-[var(--mo-border-strong)]"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
+                    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
                   }}
                 >
                   <div className="space-y-2.5">
@@ -493,8 +499,12 @@ export function AppsView({
                       {apps.map((app) => (
                         <span
                           key={app.id}
-                          className="inline-flex items-center gap-1 rounded-full py-0.5 pl-1 pr-2 text-[10px]"
-                          style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                          className="inline-flex items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[10px]"
+                          style={{
+                            backgroundColor: 'var(--mo-chip-file-bg)',
+                            borderColor: 'var(--mo-chip-file-border)',
+                            color: 'var(--mo-chip-file-fg)',
+                          }}
                         >
                           <AppIconBadge icon={app.icon} color={app.color} size="xs" />
                           <span>{getAppDisplayName(app, isZh)}</span>
@@ -506,8 +516,7 @@ export function AppsView({
                     <button
                       type="button"
                       onClick={() => launchApps(apps.map((a) => a.id))}
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-semibold"
-                      style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                      className="mo-app-launch-btn inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px] font-semibold"
                     >
                       <Play className="h-3 w-3" />
                       <span>{t('apps.action.useNow')}</span>
@@ -534,10 +543,11 @@ export function AppsView({
                 <div
                   key={combo.id}
                   data-testid={`curated-combo-${combo.id}`}
-                  className="flex h-full flex-col justify-between gap-3 rounded-2xl border p-4"
+                  className="flex h-full flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors hover:border-[var(--mo-border-strong)]"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
+                    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
                   }}
                 >
                   <div className="space-y-2.5">
@@ -565,8 +575,12 @@ export function AppsView({
                       {apps.map((app) => (
                         <span
                           key={app.id}
-                          className="inline-flex items-center gap-1 rounded-full py-0.5 pl-1 pr-2 text-[10px]"
-                          style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                          className="inline-flex items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[10px]"
+                          style={{
+                            backgroundColor: 'var(--mo-chip-file-bg)',
+                            borderColor: 'var(--mo-chip-file-border)',
+                            color: 'var(--mo-chip-file-fg)',
+                          }}
                         >
                           <AppIconBadge icon={app.icon} color={app.color} size="xs" />
                           <span>{getAppDisplayName(app, isZh)}</span>
@@ -578,8 +592,7 @@ export function AppsView({
                     <button
                       type="button"
                       onClick={() => launchApps(apps.map((a) => a.id))}
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-semibold"
-                      style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                      className="mo-app-launch-btn inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px] font-semibold"
                     >
                       <Play className="h-3 w-3" />
                       <span>{t('apps.action.useNow')}</span>
@@ -637,11 +650,13 @@ export function AppsView({
                       setDetailApp(app);
                     }
                   }}
-                  className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border p-4 transition-all"
+                  className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border p-4 transition-colors hover:border-[var(--mo-border-strong)]"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
-                    borderColor: selected ? iconTheme.accent : 'var(--mo-border-default)',
-                    boxShadow: selected ? `0 0 0 1px ${iconTheme.accent}` : undefined,
+                    borderColor: selected ? 'var(--mo-border-focus)' : 'var(--mo-border-default)',
+                    boxShadow: selected
+                      ? '0 0 0 1px var(--mo-border-focus)'
+                      : '0 1px 2px rgba(0, 0, 0, 0.03)',
                   }}
                 >
                   <div className="space-y-3">
@@ -656,17 +671,18 @@ export function AppsView({
                             {app.isCustom && (
                               <span
                                 data-testid={`app-custom-badge-${app.id}`}
-                                className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium"
+                                className="shrink-0 rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium"
                                 style={{
-                                  backgroundColor: iconTheme.glow.replace('0.28', '0.16'),
-                                  color: iconTheme.accent,
+                                  backgroundColor: iconTheme.wellBg,
+                                  borderColor: iconTheme.wellBorder,
+                                  color: iconTheme.wellFg,
                                 }}
                               >
                                 {t('apps.custom.badge')}
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] font-medium" style={{ color: iconTheme.accent }}>
+                          <span className="text-[11px] font-medium" style={{ color: iconTheme.wellFg }}>
                             {categoryLabel(app.category)}
                           </span>
                         </div>
@@ -695,14 +711,15 @@ export function AppsView({
                       {tagline}
                     </p>
 
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {deliverables.map((item) => (
                         <span
                           key={item}
-                          className="rounded-full px-2 py-0.5 text-[10px]"
+                          className="rounded-full border px-2 py-0.5 text-[10px]"
                           style={{
-                            backgroundColor: 'var(--mo-pill-bg)',
-                            color: 'var(--mo-fg-secondary)',
+                            backgroundColor: 'var(--mo-chip-file-bg)',
+                            borderColor: 'var(--mo-chip-file-border)',
+                            color: 'var(--mo-chip-file-fg)',
                           }}
                         >
                           {item}
@@ -722,11 +739,7 @@ export function AppsView({
                         e.stopPropagation();
                         launchApps([app.id]);
                       }}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-opacity hover:opacity-90"
-                      style={{
-                        backgroundColor: 'var(--mo-send-bg)',
-                        color: 'var(--mo-send-fg)',
-                      }}
+                      className="mo-app-launch-btn inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold"
                     >
                       <Play className="h-3 w-3" />
                       <span>{t('apps.action.useNow')}</span>

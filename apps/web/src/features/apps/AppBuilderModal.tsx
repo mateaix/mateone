@@ -280,7 +280,7 @@ export function AppBuilderModal({
               {turns.length === 0 && !generating && (
                 <div className="space-y-3 py-4">
                   <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                    <Sparkles className="h-4 w-4 text-indigo-500" />
+                    <Sparkles className="h-4 w-4" style={{ color: 'var(--mo-tone-accent-icon)' }} />
                     <span>{t('apps.builder.chatWelcomeTitle')}</span>
                   </div>
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
@@ -334,7 +334,14 @@ export function AppBuilderModal({
               )}
 
               {error && (
-                <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-[11px] text-red-500">
+                <div
+                  className="rounded-xl border px-3 py-2 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--mo-tone-danger-bg)',
+                    borderColor: 'var(--mo-tone-danger-border)',
+                    color: 'var(--mo-tone-danger-fg)',
+                  }}
+                >
                   {error}
                 </div>
               )}
@@ -446,12 +453,13 @@ export function AppBuilderModal({
               </div>
             ) : (
               <div data-testid="app-builder-live-preview" className="space-y-3">
-                {/* Live 3D Preview Card */}
+                {/* Live Preview Card */}
                 <div
                   className="space-y-3 rounded-2xl border p-4"
                   style={{
-                    background: `linear-gradient(135deg, ${theme.glow.replace('0.28', '0.12')}, var(--mo-bg-surface) 60%)`,
+                    backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
+                    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
                   }}
                 >
                   <div className="flex items-start gap-3.5">
@@ -462,13 +470,24 @@ export function AppBuilderModal({
                           {draft.name}
                         </h3>
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-                          style={{ backgroundColor: theme.glow.replace('0.28', '0.16'), color: theme.accent }}
+                          className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                          style={{
+                            backgroundColor: theme.wellBg,
+                            borderColor: theme.wellBorder,
+                            color: theme.wellFg,
+                          }}
                         >
                           {t(`apps.cat.${draft.category}`)}
                         </span>
                         {sourceBadge === 'ai' && (
-                          <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-medium text-emerald-600 dark:text-emerald-400">
+                          <span
+                            className="rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--mo-tone-success-bg)',
+                              borderColor: 'var(--mo-tone-success-border)',
+                              color: 'var(--mo-tone-success-fg)',
+                            }}
+                          >
                             AI
                           </span>
                         )}

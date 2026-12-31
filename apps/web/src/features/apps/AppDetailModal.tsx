@@ -21,7 +21,7 @@ import {
   normalizeAppPluginId,
   type ScenarioAppDef,
 } from './appsCatalog';
-import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
+import { AppIconBadge } from './AppIconBadge';
 import { EmbeddedWorkflowsSection } from '../workflow/EmbeddedWorkflowsSection';
 import { getStoredWorkspaceRoot } from '../workspace/workspaceTypes';
 
@@ -132,7 +132,6 @@ export function AppDetailModal({
   const deliverables = isZh ? app.deliverablesZh : app.deliverablesEn;
   const workflow = isZh ? app.workflowZh : app.workflowEn;
   const starters = isZh ? app.starterPromptsZh : app.starterPromptsEn;
-  const iconTheme = getAppIconTheme(app.icon, app.color);
 
   return (
     <UiModal
@@ -147,7 +146,7 @@ export function AppDetailModal({
         <div
           className="flex flex-wrap items-start gap-3.5 rounded-2xl border p-4"
           style={{
-            background: `linear-gradient(115deg, ${iconTheme.glow.replace('0.28', '0.14')}, var(--mo-bg-canvas))`,
+            backgroundColor: 'var(--mo-bg-elevated)',
             borderColor: 'var(--mo-border-default)',
           }}
         >
@@ -292,7 +291,14 @@ export function AppDetailModal({
                           color: 'var(--mo-fg-primary)',
                         }}
                       >
-                        <span className={`h-1.5 w-1.5 rounded-full ${ready ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{
+                            backgroundColor: ready
+                              ? 'var(--mo-tone-success-solid)'
+                              : 'var(--mo-tone-warning-solid)',
+                          }}
+                        />
                         <span>{slug}</span>
                         {onOpenSkill && (
                           <ArrowUpRight className="h-2.5 w-2.5 opacity-45 transition-opacity group-hover:opacity-100" />
@@ -337,13 +343,15 @@ export function AppDetailModal({
                           }}
                         >
                           <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              livePluginMap === null
-                                ? 'bg-slate-400'
-                                : enabled
-                                  ? 'bg-emerald-500'
-                                  : 'bg-amber-500'
-                            }`}
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{
+                              backgroundColor:
+                                livePluginMap === null
+                                  ? 'var(--mo-fg-muted)'
+                                  : enabled
+                                    ? 'var(--mo-tone-success-solid)'
+                                    : 'var(--mo-tone-warning-solid)',
+                            }}
                           />
                           <span>{label}</span>
                           {onOpenPlugin && (
@@ -394,7 +402,17 @@ export function AppDetailModal({
                           color: 'var(--mo-fg-primary)',
                         }}
                       >
-                        <span className={`h-1.5 w-1.5 rounded-full ${liveToolNames === null ? 'bg-slate-400' : online ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{
+                            backgroundColor:
+                              liveToolNames === null
+                                ? 'var(--mo-fg-muted)'
+                                : online
+                                  ? 'var(--mo-tone-success-solid)'
+                                  : 'var(--mo-tone-warning-solid)',
+                          }}
+                        />
                         <span>{toolName}</span>
                         {onOpenMcpTool && (
                           <ArrowUpRight className="h-2.5 w-2.5 opacity-45 transition-opacity group-hover:opacity-100" />

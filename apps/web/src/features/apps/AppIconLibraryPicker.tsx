@@ -130,10 +130,10 @@ export function AppIconLibraryPicker({
               aria-pressed={active}
               className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110"
               style={{
-                background: `linear-gradient(135deg, ${swatchTheme.light}, ${swatchTheme.mid})`,
+                backgroundColor: swatchTheme.mid,
                 boxShadow: active
-                  ? `0 0 0 2px var(--mo-bg-canvas), 0 0 0 3.5px ${swatchTheme.accent}, 0 2px 6px ${swatchTheme.glow}`
-                  : `0 2px 4px ${swatchTheme.glow}`,
+                  ? '0 0 0 2px var(--mo-bg-canvas), 0 0 0 3.5px var(--mo-border-focus)'
+                  : 'inset 0 0 0 1px rgba(0, 0, 0, 0.08)',
               }}
             >
               {active && <Check className="h-3 w-3 text-white" />}
@@ -157,7 +157,6 @@ export function AppIconLibraryPicker({
         <div className="grid max-h-[164px] grid-cols-6 gap-1.5 overflow-y-auto p-0.5">
           {filteredIcons.map((def) => {
             const active = selectedIcon === def.key;
-            const activeTheme = JEWEL_COLOR_THEMES[activeColor];
             const label = isZh ? def.labelZh : def.labelEn;
             return (
               <button
@@ -171,8 +170,8 @@ export function AppIconLibraryPicker({
                 className="mo-hover flex h-11 cursor-pointer items-center justify-center rounded-xl border transition-all"
                 style={{
                   backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
-                  borderColor: active ? activeTheme.accent : 'var(--mo-border-default)',
-                  boxShadow: active ? `0 0 0 1px ${activeTheme.accent}` : undefined,
+                  borderColor: active ? 'var(--mo-border-focus)' : 'var(--mo-border-default)',
+                  boxShadow: active ? '0 0 0 1px var(--mo-border-focus)' : undefined,
                 }}
               >
                 <AppIconBadge icon={def.key} color={activeColor} size="sm" />

@@ -208,8 +208,9 @@ export function AppDraftChatCard({
       data-testid="chat-app-draft-card"
       className="my-3 space-y-3 rounded-2xl border p-4"
       style={{
-        background: `linear-gradient(135deg, ${theme.glow.replace('0.28', '0.11')}, var(--mo-bg-surface) 62%)`,
+        backgroundColor: 'var(--mo-bg-surface)',
         borderColor: 'var(--mo-border-default)',
+        boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
       }}
     >
       <div className="flex flex-wrap items-start gap-3.5">
@@ -220,13 +221,24 @@ export function AppDraftChatCard({
               {draft.name}
             </h4>
             <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-              style={{ backgroundColor: theme.glow.replace('0.28', '0.16'), color: theme.accent }}
+              className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: theme.wellBg,
+                borderColor: theme.wellBorder,
+                color: theme.wellFg,
+              }}
             >
               {t(`apps.cat.${draft.category}`)}
             </span>
             {isSavedAndClean && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: 'var(--mo-tone-success-bg)',
+                  borderColor: 'var(--mo-tone-success-border)',
+                  color: 'var(--mo-tone-success-fg)',
+                }}
+              >
                 <Check className="h-3 w-3" />
                 <span>{t('apps.chatCard.savedBadge')}</span>
               </span>
@@ -294,8 +306,10 @@ export function AppDraftChatCard({
           onClick={handleSave}
           className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-opacity hover:opacity-90"
           style={{
-            backgroundColor: isSavedAndClean ? 'rgba(16, 185, 129, 0.14)' : 'var(--mo-send-bg)',
-            color: isSavedAndClean ? '#059669' : 'var(--mo-send-fg)',
+            backgroundColor: isSavedAndClean ? 'var(--mo-tone-success-bg)' : 'var(--mo-send-bg)',
+            borderColor: isSavedAndClean ? 'var(--mo-tone-success-border)' : 'transparent',
+            borderWidth: isSavedAndClean ? 1 : 0,
+            color: isSavedAndClean ? 'var(--mo-tone-success-fg)' : 'var(--mo-send-fg)',
           }}
         >
           {isSavedAndClean ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}

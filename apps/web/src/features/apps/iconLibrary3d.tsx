@@ -1,4 +1,11 @@
+export type MineralToneId = 'accent' | 'info' | 'success' | 'warning' | 'danger' | 'violet';
+
 export interface AppIconTheme {
+  tone: MineralToneId;
+  wellBg: string;
+  wellBorder: string;
+  wellFg: string;
+  wellIcon: string;
   highlight: string;
   light: string;
   mid: string;
@@ -34,106 +41,41 @@ export const JEWEL_COLOR_ORDER: readonly JewelColorId[] = [
   'indigo',
 ] as const;
 
+function makeMineralTheme(
+  tone: MineralToneId,
+  light: string,
+  mid: string,
+  deep: string,
+): AppIconTheme {
+  return {
+    tone,
+    wellBg: `var(--mo-tone-${tone}-bg)`,
+    wellBorder: `var(--mo-tone-${tone}-border)`,
+    wellFg: `var(--mo-tone-${tone}-fg)`,
+    wellIcon: `var(--mo-tone-${tone}-icon)`,
+    highlight: `var(--mo-tone-${tone}-bg)`,
+    light,
+    mid,
+    deep,
+    dark: `var(--mo-tone-${tone}-fg)`,
+    glow: `var(--mo-tone-${tone}-bg)`,
+    accent: `var(--mo-tone-${tone}-fg)`,
+  };
+}
+
+// Quiet Mineral & Ink palette: 11 distinct desaturated mineral swatches mapped to 6 semantic tones
 export const JEWEL_COLOR_THEMES: Record<JewelColorId, AppIconTheme> = {
-  crimson: {
-    highlight: '#fff1f5',
-    light: '#fb7185',
-    mid: '#e11d48',
-    deep: '#881337',
-    dark: '#4c0519',
-    glow: 'rgba(225, 29, 72, 0.28)',
-    accent: '#e11d48',
-  },
-  cobalt: {
-    highlight: '#eff6ff',
-    light: '#60a5fa',
-    mid: '#2563eb',
-    deep: '#1d4ed8',
-    dark: '#172554',
-    glow: 'rgba(37, 99, 235, 0.28)',
-    accent: '#2563eb',
-  },
-  sky: {
-    highlight: '#f0f9ff',
-    light: '#38bdf8',
-    mid: '#0284c7',
-    deep: '#0369a1',
-    dark: '#082f49',
-    glow: 'rgba(2, 132, 199, 0.28)',
-    accent: '#0284c7',
-  },
-  amber: {
-    highlight: '#fffbeb',
-    light: '#fbbf24',
-    mid: '#ea580c',
-    deep: '#b45309',
-    dark: '#451a03',
-    glow: 'rgba(234, 88, 12, 0.28)',
-    accent: '#d97706',
-  },
-  orange: {
-    highlight: '#fff7ed',
-    light: '#fb923c',
-    mid: '#f97316',
-    deep: '#c2410c',
-    dark: '#431407',
-    glow: 'rgba(249, 115, 22, 0.28)',
-    accent: '#ea580c',
-  },
-  emerald: {
-    highlight: '#ecfdf5',
-    light: '#34d399',
-    mid: '#059669',
-    deep: '#047857',
-    dark: '#022c22',
-    glow: 'rgba(5, 150, 105, 0.28)',
-    accent: '#059669',
-  },
-  green: {
-    highlight: '#f0fdf4',
-    light: '#4ade80',
-    mid: '#16a34a',
-    deep: '#15803d',
-    dark: '#052e16',
-    glow: 'rgba(22, 163, 74, 0.28)',
-    accent: '#16a34a',
-  },
-  teal: {
-    highlight: '#f0fdfa',
-    light: '#2dd4bf',
-    mid: '#0d9488',
-    deep: '#0f766e',
-    dark: '#042f2e',
-    glow: 'rgba(13, 148, 136, 0.28)',
-    accent: '#0d9488',
-  },
-  indigo: {
-    highlight: '#eef2ff',
-    light: '#818cf8',
-    mid: '#4f46e5',
-    deep: '#3730a3',
-    dark: '#1e1b4b',
-    glow: 'rgba(79, 70, 229, 0.28)',
-    accent: '#4f46e5',
-  },
-  violet: {
-    highlight: '#f5f3ff',
-    light: '#a78bfa',
-    mid: '#7c3aed',
-    deep: '#5b21b6',
-    dark: '#2e1065',
-    glow: 'rgba(124, 58, 237, 0.28)',
-    accent: '#7c3aed',
-  },
-  magenta: {
-    highlight: '#fdf4ff',
-    light: '#e879f9',
-    mid: '#c026d3',
-    deep: '#86198f',
-    dark: '#4a044e',
-    glow: 'rgba(192, 38, 211, 0.28)',
-    accent: '#c026d3',
-  },
+  cobalt: makeMineralTheme('accent', '#4e77d6', '#2656c9', '#1e4499'),
+  indigo: makeMineralTheme('accent', '#5e75c9', '#3b59b5', '#2a3f85'),
+  sky: makeMineralTheme('info', '#3e92a3', '#1f7a8c', '#155966'),
+  teal: makeMineralTheme('info', '#37969b', '#1b7d82', '#146368'),
+  green: makeMineralTheme('success', '#3d9f5e', '#238847', '#1d753c'),
+  emerald: makeMineralTheme('success', '#38936d', '#1f7a53', '#175e40'),
+  amber: makeMineralTheme('warning', '#c99f38', '#b3861b', '#856412'),
+  orange: makeMineralTheme('warning', '#c98646', '#b26a27', '#8a501b'),
+  crimson: makeMineralTheme('danger', '#d1555c', '#b4232c', '#8c1b22'),
+  violet: makeMineralTheme('violet', '#8c6ed4', '#6f4cc2', '#5b3ba8'),
+  magenta: makeMineralTheme('violet', '#ab66a3', '#8e4585', '#6e3267'),
 };
 
 const COLOR_ALIASES: Record<string, JewelColorId> = {

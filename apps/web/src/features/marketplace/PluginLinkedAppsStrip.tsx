@@ -1,6 +1,6 @@
 import { ArrowUpRight, Layers } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { AppIconBadge, getAppIconTheme } from '../apps/AppIconBadge';
+import { AppIconBadge } from '../apps/AppIconBadge';
 import {
   getAppDisplayName,
   getAppTagline,
@@ -98,7 +98,6 @@ export function PluginDetailLinkedAppsSection({
         {apps.map((app) => {
           const name = getAppDisplayName(app, isZh);
           const tagline = getAppTagline(app, isZh);
-          const theme = getAppIconTheme(app.icon, app.color);
           return (
             <button
               key={app.id}
@@ -108,7 +107,7 @@ export function PluginDetailLinkedAppsSection({
               className="mo-hover group flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all"
               style={{
                 borderColor: 'var(--mo-border-default)',
-                background: `linear-gradient(120deg, ${theme.glow.replace('0.28', '0.09')}, var(--mo-bg-surface) 62%)`,
+                backgroundColor: 'var(--mo-bg-surface)',
               }}
             >
               <AppIconBadge icon={app.icon} color={app.color} size="sm" />

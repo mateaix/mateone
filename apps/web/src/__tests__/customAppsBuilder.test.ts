@@ -228,4 +228,39 @@ describe('Custom Apps & Conversational Builder', () => {
     expect(getAllScenarioApps().some((a) => a.id === custom.id)).toBe(true);
     deleteCustomApp(custom.id);
   });
+
+  it('enforces Quiet Mineral & Ink semantic tokens across all app colors and components', () => {
+    for (const [id, theme] of Object.entries(JEWEL_COLOR_THEMES)) {
+      expect(theme.wellBg, id).toMatch(/^var\(--mo-tone-(accent|info|success|warning|danger|violet)-bg\)$/);
+      expect(theme.wellBorder, id).toMatch(/^var\(--mo-tone-(accent|info|success|warning|danger|violet)-border\)$/);
+      expect(theme.wellFg, id).toMatch(/^var\(--mo-tone-(accent|info|success|warning|danger|violet)-fg\)$/);
+      expect(theme.wellIcon, id).toMatch(/^var\(--mo-tone-(accent|info|success|warning|danger|violet)-icon\)$/);
+    }
+
+    const proc = (globalThis as unknown as { process: { getBuiltinModule: (id: string) => unknown } }).process;
+    const fs = proc.getBuiltinModule('node:fs') as {
+      readdirSync: (p: string) => string[];
+      readFileSync: (p: string, enc: string) => string;
+    };
+    const path = proc.getBuiltinModule('node:path') as { join: (...parts: string[]) => string; dirname: (p: string) => string };
+    const url = proc.getBuiltinModule('node:url') as { fileURLToPath: (u: string) => string };
+    const appsDir = path.join(path.dirname(url.fileURLToPath(import.meta.url)), '../features/apps');
+    const banned = [
+      '#fb7185',
+      '#e11d48',
+      '#38bdf8',
+      '#e879f9',
+      '#059669',
+      'emerald-500',
+      'indigo-500',
+      'red-500',
+    ];
+    for (const file of fs.readdirSync(appsDir)) {
+      if (!file.endsWith('.ts') && !file.endsWith('.tsx') && !file.endsWith('.css')) continue;
+      const content = fs.readFileSync(path.join(appsDir, file), 'utf-8');
+      for (const token of banned) {
+        expect(content, `${file} contains banned legacy token ${token}`).not.toContain(token);
+      }
+    }
+  });
 });

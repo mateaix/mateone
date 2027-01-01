@@ -183,7 +183,21 @@ pub fn assess_permission_risk(
         .iter()
         .any(|p| detail_lower == *p || detail_lower.starts_with(p));
 
+    let is_read_only_orchestration = !is_write_or_exec
+        && [
+            "list_workers",
+            "get_worker",
+            "worker_status",
+            "list_subagents",
+            "list_tasks",
+            "list_teams",
+            "read_worker",
+        ]
+        .iter()
+        .any(|needle| kind_lower.contains(needle) || title_lower.contains(needle));
+
     let is_read_only = safe_read_cmd
+        || is_read_only_orchestration
         || ((kind_lower.contains("read")
             || kind_lower.contains("search")
             || kind_lower.contains("list")
@@ -420,6 +434,26 @@ mod tests {
             should_prompt_interactively("default", PermissionRiskLevel::Critical, false),
             PromptDecision::AutoAllow
         );
+    }
+
+    #[test]
+    fn treats_read_only_worker_inspection_as_low_risk() {
+        for (kind, title) in [
+            ("list_workers", "List team workers"),
+            ("tool", "worker_status check"),
+            ("get_worker", "Inspect worker output"),
+            ("list_subagents", "List active subagents"),
+            ("list_tasks", "List tasks"),
+            ("list_teams", "List teams"),
+            ("read_worker", "Read worker report"),
+        ] {
+            let (risk, _) = assess_permission_risk(kind, title, "{}");
+            assert_eq!(risk, PermissionRiskLevel::Low, "expected Low for {kind} / {title}");
+            assert_eq!(
+                should_prompt_interactively("auto", risk, true),
+                PromptDecision::AutoAllow
+            );
+        }
     }
 
     #[tokio::test]

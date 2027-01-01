@@ -59,7 +59,12 @@ import {
 } from '../models/magpieSource';
 import { buildDetectedCliModelMap } from './usageDisplay';
 import { useSessionBranching } from './sessionBranching';
-import { mergeSuggestionIntoDraft } from './suggestionDraftMerge';
+import {
+  createSuggestionDraftTracker,
+  invalidateActiveSuggestion,
+  mergeSuggestionIntoDraft,
+  type SuggestionDraftTracker,
+} from './suggestionDraftMerge';
 import { useReasoningEffort } from './ComposerEffortControl';
 import { PendingQueuePanel } from './PendingQueuePanel';
 import { TurnPermissionCard } from './TurnPermissionCard';
@@ -325,7 +330,15 @@ export function WorkspaceIdeView({
   const [paletteFiles, setPaletteFiles] = useState<FileEntry[]>([]);
   const focusComposerNow = useCallback(() => { setTimeout(() => textareaRef.current?.focus(), 0); }, []);
   const skillMcp = useSkillMcpPalette({ skills, setAttachedChips, focusComposer: focusComposerNow });
-  const inlineSquad = useInlineSquad({ cliHarnesses, cliPrefsMap, localModels, workspaceRoot, isZh, locale });
+  const inlineSquad = useInlineSquad({
+    cliHarnesses,
+    cliPrefsMap,
+    localModels,
+    workspaceRoot,
+    isZh,
+    locale,
+    sessionPermissionMode: cliPermissionMode,
+  });
   const dismissInlineSquadRef = useRef<() => void>(() => {});
   dismissInlineSquadRef.current = inlineSquad.dismiss;
   const [copiedLoginCmd, setCopiedLoginCmd] = useState(false);
@@ -1513,9 +1526,13 @@ export function WorkspaceIdeView({
     }, 0);
   }, []);
   const handleQuote = useCallback((text: string) => { setQuotedText(text.trim()); focusComposerAtEnd(draft); }, [draft, focusComposerAtEnd]);
-  const insertedSuggestionsRef = useRef<Set<string>>(new Set());
+  const activeSuggestionRef = useRef<SuggestionDraftTracker>(createSuggestionDraftTracker());
+  useEffect(() => {
+    invalidateActiveSuggestion(activeSuggestionRef.current);
+  }, [selectedId]);
   const handleEditMessage = useCallback(
     (text: string, extras?: { quoteText?: string | null; chips?: AttachedContextChip[] }) => {
+      invalidateActiveSuggestion(activeSuggestionRef.current);
       setDraft(text);
       writeDraftStorage(selectedIdRef.current, text);
       if (extras?.quoteText !== undefined) {
@@ -1641,6 +1658,7 @@ export function WorkspaceIdeView({
 
   const handleQueueWhileStreaming = useCallback(() => {
     if (!draft.trim() && attachedChips.length === 0 && !quotedText?.trim()) return;
+    invalidateActiveSuggestion(activeSuggestionRef.current);
     turnQueue.enqueueTurn({ text: draft, chips: attachedChips, quotedText });
     setDraft('');
     writeDraftStorage(selectedId, '');
@@ -1742,12 +1760,14 @@ export function WorkspaceIdeView({
       textareaRef={textareaRef}
       draft={draft}
       onDraftChange={(val, caret) => {
+        invalidateActiveSuggestion(activeSuggestionRef.current);
         setDraft(val);
         setCaretPos(caret);
       }}
       onCaretChange={setCaretPos}
       onSend={() => void handleSendStream()}
       onSteerWhileStreaming={() => {
+        invalidateActiveSuggestion(activeSuggestionRef.current);
         turnQueue.enqueueAndSteerTurn({
           text: draft,
           chips: attachedChips,
@@ -1834,6 +1854,7 @@ export function WorkspaceIdeView({
               turnQueue.setQueueHeld(true);
             }
             setDraft(plan.nextDraft);
+            invalidateActiveSuggestion(activeSuggestionRef.current);
             writeDraftStorage(selectedIdRef.current, plan.nextDraft);
             setAttachedChips(plan.nextChips);
             setQuotedText(plan.nextQuote);
@@ -2026,7 +2047,7 @@ export function WorkspaceIdeView({
             errorBannerNode={chatError ? renderChatErrorBanner(chatError) : null}
             visibleSuggestions={visibleSuggestions}
             onPickSuggestion={(prompt) => {
-              const merged = mergeSuggestionIntoDraft(draft, prompt, insertedSuggestionsRef.current);
+              const merged = mergeSuggestionIntoDraft(draft, prompt, activeSuggestionRef.current);
               if (merged.shouldAutoSend) {
                 void handleSendStream(merged.nextDraft);
               } else {
@@ -2036,6 +2057,7 @@ export function WorkspaceIdeView({
               }
             }}
             onFocusConnectCommand={() => {
+              invalidateActiveSuggestion(activeSuggestionRef.current);
               setDraft('/connect ');
               focusComposerAtEnd('/connect ');
             }}
@@ -2054,6 +2076,7 @@ export function WorkspaceIdeView({
               void loadDetail(selectedId, { syncWorkspace: true }).catch(() => {});
             }}
             onPrefillTitle={(title) => {
+              invalidateActiveSuggestion(activeSuggestionRef.current);
               setDraft(title);
               focusComposerAtEnd(title);
             }}
@@ -2265,7 +2288,7 @@ export function WorkspaceIdeView({
             workspaceRoot={workspaceRoot}
             initialQuery={workflowRunnerQuery}
             onHandoffToChat={(prompt) => {
-              const merged = mergeSuggestionIntoDraft(draft, prompt, insertedSuggestionsRef.current);
+              const merged = mergeSuggestionIntoDraft(draft, prompt, activeSuggestionRef.current);
               setDraft(merged.nextDraft);
               writeDraftStorage(selectedIdRef.current, merged.nextDraft);
               focusComposerAtEnd(merged.nextDraft);
@@ -2286,6 +2309,7 @@ export function WorkspaceIdeView({
               setDbDrawerInitialSql(undefined);
             }}
             onAttachToChat={(prompt) => {
+              invalidateActiveSuggestion(activeSuggestionRef.current);
               setDraft(prompt);
               writeDraftStorage(selectedIdRef.current, prompt);
               focusComposerAtEnd(prompt);

@@ -3,33 +3,43 @@ export interface MergeSuggestionResult {
   shouldAutoSend: boolean;
 }
 
+export interface SuggestionDraftTracker {
+  activeSuggestion: string | null;
+}
+
+export function createSuggestionDraftTracker(): SuggestionDraftTracker {
+  return { activeSuggestion: null };
+}
+
+export function invalidateActiveSuggestion(tracker: SuggestionDraftTracker): void {
+  tracker.activeSuggestion = null;
+}
+
 function stripLeadingUneditedSuggestion(
   draft: string,
-  insertedHistory: ReadonlySet<string>,
+  activeSuggestion: string | null,
 ): string {
+  const cleanPrev = activeSuggestion?.trim() ?? '';
+  if (!cleanPrev) return draft;
   const trimmedDraft = draft.trimStart();
-  let longestMatchLen = 0;
 
-  for (const prev of insertedHistory) {
-    const cleanPrev = prev.trim();
-    if (!cleanPrev || cleanPrev.length <= longestMatchLen) continue;
-    if (trimmedDraft === cleanPrev) {
-      longestMatchLen = cleanPrev.length;
-    } else if (trimmedDraft.startsWith(`${cleanPrev}\n\n`)) {
-      longestMatchLen = cleanPrev.length + 2;
-    } else if (trimmedDraft.startsWith(`${cleanPrev}\n`)) {
-      longestMatchLen = cleanPrev.length + 1;
-    }
+  let matchLen = 0;
+  if (trimmedDraft === cleanPrev) {
+    matchLen = cleanPrev.length;
+  } else if (trimmedDraft.startsWith(`${cleanPrev}\n\n`)) {
+    matchLen = cleanPrev.length + 2;
+  } else if (trimmedDraft.startsWith(`${cleanPrev}\n`)) {
+    matchLen = cleanPrev.length + 1;
   }
 
-  if (longestMatchLen === 0) return draft;
-  return trimmedDraft.slice(longestMatchLen).trimStart();
+  if (matchLen === 0) return draft;
+  return trimmedDraft.slice(matchLen).trimStart();
 }
 
 export function mergeSuggestionIntoDraft(
   currentDraft: string,
   nextSuggestion: string,
-  insertedHistory: Set<string>,
+  tracker: SuggestionDraftTracker,
 ): MergeSuggestionResult {
   const cleanSuggestion = nextSuggestion.trim();
   if (!cleanSuggestion) {
@@ -37,12 +47,12 @@ export function mergeSuggestionIntoDraft(
   }
 
   if (!currentDraft.trim()) {
-    insertedHistory.add(cleanSuggestion);
+    tracker.activeSuggestion = cleanSuggestion;
     return { nextDraft: cleanSuggestion, shouldAutoSend: true };
   }
 
-  const remaining = stripLeadingUneditedSuggestion(currentDraft, insertedHistory).trim();
-  insertedHistory.add(cleanSuggestion);
+  const remaining = stripLeadingUneditedSuggestion(currentDraft, tracker.activeSuggestion).trim();
+  tracker.activeSuggestion = cleanSuggestion;
 
   if (!remaining) {
     return { nextDraft: cleanSuggestion, shouldAutoSend: false };

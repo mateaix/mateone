@@ -171,6 +171,11 @@ export function requeueFailedTurn(
   return [failedEntry, ...withoutDup].slice(0, MAX_ENTRIES_PER_SESSION);
 }
 
+export function detectListContinuationIndent(line: string): number {
+  const match = /^(\s*)([-+*]|\d+[.)])(\s+)/.exec(line);
+  return match ? match[0].length : 0;
+}
+
 export function normalizeEditedQueuedText(text: string): string {
   const lines = text.replace(/\r\n/g, '\n').split('\n').map((line) => line.replace(/[ \t]+$/, ''));
   let minIndent = Infinity;
@@ -180,13 +185,35 @@ export function normalizeEditedQueuedText(text: string): string {
     const width = match ? match[0].length : 0;
     minIndent = Math.min(minIndent, width);
   }
-  if (!Number.isFinite(minIndent) || minIndent < 2) {
-    return lines.join('\n').trim();
+  const dedented =
+    !Number.isFinite(minIndent) || minIndent < 2
+      ? lines
+      : lines.map((line) => (!line.trim() ? '' : line.slice(minIndent)));
+
+  if (dedented.length >= 2) {
+    const listPrefixWidth = detectListContinuationIndent(dedented[0]);
+    if (listPrefixWidth >= 2) {
+      const prefixSpaces = ' '.repeat(listPrefixWidth);
+      const nonEmptyTail = dedented.slice(1).filter((line) => line.trim().length > 0);
+      if (nonEmptyTail.length > 0) {
+        const hasPeerRootListMarker = nonEmptyTail.some(
+          (line) => detectListContinuationIndent(line) > 0 && !line.startsWith(' '),
+        );
+        const allTailAreListItems = nonEmptyTail.every(
+          (line) => detectListContinuationIndent(line) > 0,
+        );
+        if (!hasPeerRootListMarker && !allTailAreListItems) {
+          const stripped = dedented.map((line, idx) => {
+            if (idx === 0 || !line.trim()) return line;
+            return line.startsWith(prefixSpaces) ? line.slice(listPrefixWidth) : line;
+          });
+          return stripped.join('\n').trim();
+        }
+      }
+    }
   }
-  return lines
-    .map((line) => (!line.trim() ? '' : line.slice(minIndent)))
-    .join('\n')
-    .trim();
+
+  return dedented.join('\n').trim();
 }
 
 export function planQueuedTurnEdit(params: {

@@ -12,13 +12,23 @@ const WIDE_CHAR_RE =
   /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
 
 export function escapeMarkdownAttachmentName(name: string): string {
-  const escaped = name
+  const normalized = name.replace(/[\r\n]+/g, ' ').trim();
+  const escaped = normalized
     .replace(/\\/g, '\\\\')
+    .replace(/&/g, '\\&')
     .replace(/([`*_[\]<>])/g, '\\$1');
   if (/^([-+*#]|\d+[.)])\s/.test(escaped)) {
     return `\\${escaped}`;
   }
   return escaped;
+}
+
+export function formatUserMessageForCopy(raw: string): string {
+  const body = extractShareableMessageText('user', raw);
+  const names = extractShareableAttachmentNames('user', raw);
+  if (names.length === 0) return body;
+  const attLine = `Attachments: ${names.map((n) => escapeMarkdownAttachmentName(n)).join(', ')}`;
+  return body ? `${body}\n\n${attLine}` : attLine;
 }
 
 export function extractShareableAttachmentNames(
@@ -176,7 +186,17 @@ export async function renderMessagesToSharePng(
   const fontTitle = '600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
 
   const wrappedBlocks = messages.map((msg) => {
-    const rawLines = wrapTextLines(msg.text || '(empty)', 74);
+    const rawBody = msg.text.trim();
+    const attachmentLine =
+      msg.role === 'user' && msg.attachmentNames && msg.attachmentNames.length > 0
+        ? `Attachments: ${msg.attachmentNames.join(', ')}`
+        : '';
+    const displayText = rawBody
+      ? attachmentLine
+        ? `${rawBody}\n\n${attachmentLine}`
+        : rawBody
+      : attachmentLine || '(empty)';
+    const rawLines = wrapTextLines(displayText, 74);
     const truncated = rawLines.length > maxLinesPerMessage;
     const lines = truncated
       ? [...rawLines.slice(0, maxLinesPerMessage - 1), '…']

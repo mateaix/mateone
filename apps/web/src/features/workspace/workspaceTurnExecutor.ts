@@ -36,6 +36,8 @@ import {
   parseAttachedImagesFromPrompt,
   stripImageDataUrlsForCli,
 } from './composerImages';
+import { getSessionCompaction } from './contextCompaction';
+import { resolveContextLimit } from './sessionTelemetry';
 import { createTurnNarrationTracker } from './turnProcessNotes';
 import {
   fetchActiveLocalAutomationTools,
@@ -826,7 +828,10 @@ export async function executeCliTurnAndPersist(params: {
   const cliPrompt = stripImageDataUrlsForCli(
     existingResumeId
       ? execBody
-      : buildPromptWithHistoryPure(priorMessages, execBody),
+      : buildPromptWithHistoryPure(priorMessages, execBody, {
+          compaction: getSessionCompaction(targetSessionId),
+          contextWindowTokens: resolveContextLimit(modelOverride || pref?.defaultModel || cliKind),
+        }),
   );
   const cliImages = parseAttachedImagesFromPrompt(execBody).images.map((img) => ({
     name: img.name,

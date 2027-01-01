@@ -620,7 +620,7 @@ export function UnifiedModelPickerPopover({
 
             {/* Right Content Pane */}
             <div className="flex min-w-0 flex-1 flex-col">
-              {/* Sub-tabs / Brand Filter Bar + Search (hidden on compact single-brand sources for Cindy-style clarity) */}
+              {/* Sub-tabs / Brand Filter Bar + Search (hidden on compact single-brand sources for compact clarity) */}
               {showTopHeader && (
               <div
                 className="shrink-0 space-y-2 border-b px-2.5 pt-2.5 pb-2"
@@ -770,7 +770,7 @@ export function UnifiedModelPickerPopover({
               </div>
               )}
 
-              {/* Cloud Plan & Balance Strip (Cindy-style compact header) */}
+              {/* Cloud Plan & Balance Strip (compact header) */}
               {railId === 'cloud' && cloudSourceSummary && (
                 <div
                   className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[10.5px]"

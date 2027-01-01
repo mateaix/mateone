@@ -70,6 +70,13 @@ export function getActiveStreamingSessionIds(): string[] {
   return Array.from(activeStreamingSet);
 }
 
+export function clearActiveStreamingSession(sessionId: string | null): void {
+  if (!sessionId) return;
+  if (activeStreamingSet.delete(sessionId) && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(STREAMING_SESSIONS_EVENT));
+  }
+}
+
 interface SessionStreamSlot {
   key: string;
   streaming: boolean;
@@ -295,26 +302,31 @@ export function useStreamBuffer(viewSessionId: string | null) {
           publishSnapshots();
         },
         setStatus: (ev: LocalCliStatusEvent | null) => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.streamStatus = ev;
           publishSnapshots();
         },
         clearOptimisticUserText: () => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (slot.optimisticUserText === null) return;
           slot.optimisticUserText = null;
           publishSnapshots();
         },
         appendDelta: (delta: string) => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (!delta || !shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.pendingDelta += delta;
           scheduleFlush(slot);
         },
         appendThinking: (delta: string) => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (!delta || !shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.pendingThinking += delta;
           scheduleFlush(slot);
         },
         appendToolOutput: (ev: LocalCliToolOutputDeltaEvent) => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (!ev.toolCallId || !ev.delta) return;
           if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           const prev = slot.pendingToolOutputs.get(ev.toolCallId) ?? '';
@@ -326,6 +338,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           scheduleFlush(slot);
         },
         upsertTool: (ev: CliToolCallEvent) => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           const preToolNote = (slot.streamBuffer + slot.pendingDelta).trim();
           if (preToolNote) {
@@ -343,11 +356,13 @@ export function useStreamBuffer(viewSessionId: string | null) {
           publishSnapshots();
         },
         completeTool: (ev: CliToolResultEvent) => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.cliTools = completeToolCall(slot.cliTools, ev);
           publishSnapshots();
         },
         clearOutputForFallback: () => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (slot.rafId != null) {
             window.cancelAnimationFrame(slot.rafId);
             slot.rafId = null;
@@ -364,6 +379,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           publishSnapshots();
         },
         flush: () => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (slot.rafId != null) {
             window.cancelAnimationFrame(slot.rafId);
             slot.rafId = null;
@@ -371,10 +387,12 @@ export function useStreamBuffer(viewSessionId: string | null) {
           flushSlot(slot.key);
         },
         setError: (err: string | null) => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           slot.error = err;
           publishSnapshots();
         },
         finish: () => {
+          if (slotsRef.current.get(slot.key) !== slot) return;
           if (slot.rafId != null) {
             window.cancelAnimationFrame(slot.rafId);
             slot.rafId = null;
@@ -421,8 +439,15 @@ export function useStreamBuffer(viewSessionId: string | null) {
         markSessionInterrupted(targetSessionId);
       }
       slot.abortController.abort();
+      if (slot.rafId != null) {
+        window.cancelAnimationFrame(slot.rafId);
+        slot.rafId = null;
+      }
+      slot.streaming = false;
+      slot.streamStatus = null;
+      publishSnapshots();
     },
-    [],
+    [publishSnapshots],
   );
 
   const setSessionError = useCallback(
@@ -485,7 +510,12 @@ export function useStreamBuffer(viewSessionId: string | null) {
           window.cancelAnimationFrame(slot.rafId);
         }
       }
-      activeStreamingSet.clear();
+      if (activeStreamingSet.size > 0) {
+        activeStreamingSet.clear();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event(STREAMING_SESSIONS_EVENT));
+        }
+      }
     };
   }, []);
 

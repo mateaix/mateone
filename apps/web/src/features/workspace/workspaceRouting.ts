@@ -48,6 +48,12 @@ import {
   readPersistedProbedModels,
   resolveMagpieExecutionTarget,
 } from '../models/magpieSource';
+import {
+  applySessionCompactionToHistory,
+  getSessionCompaction,
+  type SessionCompactionRecord,
+} from './contextCompaction';
+import { resolveContextLimit } from './sessionTelemetry';
 import { formatModelShort } from './usageDisplay';
 import {
   fetchActiveLocalAutomationTools,
@@ -791,6 +797,10 @@ export async function streamBootEndpoint(
 export function buildPromptWithHistoryPure(
   priorMessages: SessionMessage[],
   currentPrompt: string,
+  options?: {
+    compaction?: SessionCompactionRecord | null;
+    contextWindowTokens?: number;
+  },
 ): string {
   const cleanPrior = priorMessages.filter((m) => m.contentText?.trim());
   const trimmedCurrent = currentPrompt.trim();
@@ -800,7 +810,12 @@ export function buildPromptWithHistoryPure(
     cleanPrior[cleanPrior.length - 1].contentText?.trim() === trimmedCurrent
       ? cleanPrior.slice(0, -1)
       : cleanPrior;
-  const recent = withoutDupTail.slice(-6);
+  const compacted = applySessionCompactionToHistory(
+    withoutDupTail,
+    options?.compaction,
+    options?.contextWindowTokens,
+  );
+  const recent = compacted.slice(-6);
   if (recent.length === 0) return currentPrompt;
   const historyLines = recent
     .map((m) => {
@@ -866,8 +881,12 @@ export async function runCustomProviderViaLocalBridgePure(params: {
   if (!targetModel) {
     throw new Error('Select a model for this custom provider');
   }
-  const history = priorMessages
-    .filter((m) => m.contentText?.trim())
+  const compactedPrior = applySessionCompactionToHistory(
+    priorMessages.filter((m) => m.contentText?.trim()),
+    getSessionCompaction(sessionId),
+    resolveContextLimit(targetModel),
+  );
+  const history = compactedPrior
     .slice(-16)
     .map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',

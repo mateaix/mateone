@@ -25,6 +25,81 @@ export const CONTEXT_COMPACTION_UPDATED_EVENT = 'mateone:context-compaction-upda
 export const CONTEXT_USAGE_SNAPSHOT_EVENT = 'mateone:context-usage-snapshot';
 export const TRIGGER_CONTEXT_COMPACT_EVENT = 'mateone:trigger-context-compact';
 
+export interface CompactionBudget {
+  maxTokens: number;
+  reserveTokens: number;
+  usableInputTokens: number;
+  compactTriggerTokens: number;
+}
+
+export function computeCompactionBudget(
+  contextWindowTokens: number,
+  thresholdPct = 85,
+): CompactionBudget {
+  const maxTokens = Math.max(4_096, Math.floor(contextWindowTokens));
+  const reserveTokens = Math.min(16_384, Math.max(1_024, Math.floor(maxTokens * 0.2)));
+  const usableInputTokens = Math.max(2_048, maxTokens - reserveTokens);
+  const clampedPct = Math.min(95, Math.max(50, thresholdPct));
+  const compactTriggerTokens = Math.min(
+    usableInputTokens,
+    Math.max(1_024, Math.floor(maxTokens * (clampedPct / 100))),
+  );
+  return {
+    maxTokens,
+    reserveTokens,
+    usableInputTokens,
+    compactTriggerTokens,
+  };
+}
+
+export function applySessionCompactionToHistory(
+  messages: SessionMessage[],
+  compaction: SessionCompactionRecord | null | undefined,
+  targetContextWindowTokens?: number,
+): SessionMessage[] {
+  let working = messages;
+  let syntheticPrefix: SessionMessage | null = null;
+
+  if (compaction?.afterMessageId && compaction.digest?.trim()) {
+    const idx = messages.findIndex((m) => m.id === compaction.afterMessageId);
+    if (idx >= 0) {
+      const digestText = compaction.digest.trim().slice(0, 2_400);
+      syntheticPrefix = {
+        id: '__compaction_digest__',
+        sessionId: compaction.sessionId,
+        seq: messages[idx].seq,
+        role: 'assistant',
+        harnessKind: null,
+        senderName: 'System',
+        contentText: `[Compacted earlier context]\n${digestText}`,
+        usageJson: null,
+        createdAt: compaction.compactedAtMs,
+      };
+      working = messages.slice(idx + 1);
+    }
+  }
+
+  if (typeof targetContextWindowTokens === 'number' && Number.isFinite(targetContextWindowTokens)) {
+    const budget = computeCompactionBudget(targetContextWindowTokens);
+    const historyCeiling = Math.max(1_024, Math.floor(budget.usableInputTokens * 0.75));
+    const prefixTokens = syntheticPrefix ? estimateTextTokens(syntheticPrefix.contentText ?? '') + 8 : 0;
+    let used = prefixTokens;
+    const keptRev: SessionMessage[] = [];
+    for (let i = working.length - 1; i >= 0; i -= 1) {
+      const msg = working[i];
+      const msgTokens = estimateTextTokens(msg.contentText ?? '') + 8;
+      if (keptRev.length > 0 && used + msgTokens > historyCeiling) {
+        break;
+      }
+      keptRev.push(msg);
+      used += msgTokens;
+    }
+    working = keptRev.reverse();
+  }
+
+  return syntheticPrefix ? [syntheticPrefix, ...working] : working;
+}
+
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 128_000;
 
 function estimateTextTokens(text: string): number {
@@ -187,7 +262,7 @@ export function buildCompactedContextDigest(
     }
   }
 
-  return lines.join('\n').trim();
+  return lines.join('\n').trim().slice(0, 2_400);
 }
 
 function readAllCompactions(): Record<string, SessionCompactionRecord> {

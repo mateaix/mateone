@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
 import { runSingleEnginePrompt } from './enginePromptRunner';
+import type { WorkspacePermissionMode } from './permissionModes';
 import {
   INLINE_SQUAD_LAUNCH_EVENT,
   INLINE_SQUAD_PRESETS,
@@ -12,6 +13,15 @@ import {
 } from './inlineSquadPresets';
 import type { DiscoveredLocalModel } from './workspaceTypes';
 
+export function resolveSquadMemberPermissionMode(
+  roleMode: 'default' | 'plan' | 'acceptEdits',
+  sessionMode?: WorkspacePermissionMode,
+): WorkspacePermissionMode {
+  if (roleMode === 'plan') return 'plan';
+  if (sessionMode === 'auto' || sessionMode === 'bypassPermissions') return sessionMode;
+  return roleMode;
+}
+
 export function useInlineSquad(params: {
   cliHarnesses: LocalCliHarnessInfo[];
   cliPrefsMap: Record<string, LocalCliPeerPref>;
@@ -19,8 +29,9 @@ export function useInlineSquad(params: {
   workspaceRoot: string;
   isZh: boolean;
   locale: string;
+  sessionPermissionMode?: WorkspacePermissionMode;
 }) {
-  const { cliHarnesses, cliPrefsMap, localModels, workspaceRoot, isZh, locale } = params;
+  const { cliHarnesses, cliPrefsMap, localModels, workspaceRoot, isZh, locale, sessionPermissionMode } = params;
   const [run, setRun] = useState<InlineSquadRunState | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const runIdRef = useRef<string | null>(null);
@@ -97,7 +108,7 @@ export function useInlineSquad(params: {
               preferredHarness: useLocalOnly ? '__none__' : assignment.preferredHarness,
               preferredModel: assignment.preferredModel ?? undefined,
               cwd: workspaceRoot.trim() || '.',
-              permissionMode: role.permissionMode,
+              permissionMode: resolveSquadMemberPermissionMode(role.permissionMode, sessionPermissionMode),
               systemPrompt: role.systemPrompt,
               userPrompt: cleanGoal,
               cliHarnesses: useLocalOnly ? [] : cliHarnesses,
@@ -183,7 +194,7 @@ export function useInlineSquad(params: {
       const finalStatus = ac.signal.aborted ? 'aborted' : anySuccess ? 'done' : 'error';
       setRun((cur) => (cur && cur.runId === runId ? { ...cur, status: finalStatus } : cur));
     },
-    [cliHarnesses, cliPrefsMap, localModels, workspaceRoot, isZh, locale],
+    [cliHarnesses, cliPrefsMap, localModels, workspaceRoot, isZh, locale, sessionPermissionMode],
   );
 
   useEffect(() => {

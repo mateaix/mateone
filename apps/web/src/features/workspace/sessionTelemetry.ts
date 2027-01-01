@@ -55,9 +55,28 @@ function estimateTokenRatePer1k(modelHint: string, engineHint: string): { inUsd:
 
 export function resolveContextLimit(modelHint?: string | null): number {
   const lower = (modelHint ?? '').toLowerCase();
+  const explicitMatch = /(?:^|[\s/:_-])(8|16|32|64)k(?:$|[\s/:_.-])|context[_-]?(\d+)k/i.exec(lower);
+  if (explicitMatch) {
+    const kVal = Number(explicitMatch[1] ?? explicitMatch[2]);
+    if (Number.isFinite(kVal) && kVal > 0) {
+      return kVal * 1024;
+    }
+  }
   if (lower.includes('gemini-2') || lower.includes('gemini-1.5')) return 1_000_000;
   if (lower.includes('deepseek') || lower.includes('gpt-4o') || lower.includes('kimi-k2')) {
     return 128_000;
+  }
+  if (
+    lower.includes('local::ollama') ||
+    lower.includes('local::lm-studio') ||
+    lower.includes('local::llama-cpp') ||
+    lower.includes('ollama') ||
+    lower.includes('lm-studio') ||
+    lower.includes('lmstudio') ||
+    lower.includes('llama-cpp') ||
+    lower.includes('llamacpp')
+  ) {
+    return 32_768;
   }
   return 200_000;
 }

@@ -128,6 +128,7 @@ function ActionIconButton({
 export function MessageActionBar({
   role,
   copyText,
+  markdownCopyText,
   createdAt,
   badge,
   detectedCliModels,
@@ -147,6 +148,7 @@ export function MessageActionBar({
 }: {
   role: 'user' | 'assistant';
   copyText: string;
+  markdownCopyText?: string;
   createdAt?: number;
   badge?: UsageBadgeDetails | null;
   detectedCliModels?: Record<string, string>;
@@ -210,7 +212,7 @@ export function MessageActionBar({
   });
 
   const handleCopy = () => {
-    void copyTextToClipboard(copyText);
+    void copyTextToClipboard(markdownCopyText ?? copyText);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

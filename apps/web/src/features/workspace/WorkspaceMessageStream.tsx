@@ -62,6 +62,7 @@ import {
   extractShareableAttachmentNames,
   extractShareableMessageText,
   formatMessagesAsMarkdown,
+  formatUserMessageForCopy,
   renderMessagesToSharePng,
   type ShareableMessage,
 } from './messageShareExport';
@@ -361,7 +362,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       if (!selectedId || persistedMessages.length === 0) return;
       const focusInstruction = (ev as CustomEvent<{ focusInstruction?: string }>).detail
         ?.focusInstruction;
-      const usage = estimateSessionContextUsage(persistedMessages);
+      const lastModelHint = [...persistedMessages]
+        .reverse()
+        .find((m) => m.role === 'assistant' && m.senderName)?.senderName;
+      const limit = resolveContextLimit(modelSelection ?? lastModelHint);
+      const usage = estimateSessionContextUsage(persistedMessages, limit);
       const lastId = persistedMessages[persistedMessages.length - 1]?.id ?? null;
       const digest = buildCompactedContextDigest(persistedMessages, focusInstruction, t);
       saveSessionCompaction(selectedId, {
@@ -953,6 +958,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     <MessageActionBar
                       role="user"
                       copyText={parsedUser.bodyText}
+                      markdownCopyText={formatUserMessageForCopy(m.contentText ?? '')}
                       createdAt={m.createdAt}
                       revealOnHover
                       onQuote={onQuote}

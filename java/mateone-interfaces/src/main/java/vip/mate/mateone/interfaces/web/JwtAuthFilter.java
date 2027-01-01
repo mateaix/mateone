@@ -46,6 +46,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "/api/v1/auth/otp/",
             "/api/v1/updates/",
             "/api/v1/billing/webhooks/",
+            "/api/v1/im/official/webhooks/",
+            "/api/v1/sharing/invitations/",
             "/api/v1/i18n/",
             "/api/v1/appearance/themes",
             "/api/v1/shares/",

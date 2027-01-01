@@ -557,4 +557,52 @@ public class MateOneApplicationWiringConfig {
                 policy
         );
     }
+
+    @Bean
+    public vip.mate.mateone.application.sharing.CloudSharingApplicationService cloudSharingApplicationService(
+            vip.mate.mateone.domain.sharing.CloudSharingRepository sharingRepository,
+            ObjectProvider<AuditApplicationService> auditServiceProvider,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider,
+            MateOneProperties properties
+    ) {
+        var s = properties.getSharing() != null ? properties.getSharing() : new MateOneProperties.Sharing();
+        var policy = new vip.mate.mateone.application.sharing.CloudSharingApplicationService.SharingPolicy(
+                s.getShareBaseUrl(),
+                s.getDefaultTtlSeconds()
+        );
+        return new vip.mate.mateone.application.sharing.CloudSharingApplicationService(
+                sharingRepository,
+                auditServiceProvider.getIfAvailable(),
+                eventPublisherProvider.getIfAvailable(),
+                policy
+        );
+    }
+
+    @Bean
+    public vip.mate.mateone.application.im.OfficialImRoutingApplicationService officialImRoutingApplicationService(
+            vip.mate.mateone.domain.im.OfficialImRoutingRepository routingRepository,
+            DeviceRepository deviceRepository,
+            DeviceControlRepository deviceControlRepository,
+            vip.mate.mateone.domain.sharing.CloudSharingRepository sharingRepository,
+            ObjectProvider<vip.mate.mateone.application.notification.NotificationApplicationService> notificationServiceProvider,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider,
+            ObjectProvider<AuditApplicationService> auditServiceProvider,
+            MateOneProperties properties
+    ) {
+        var im = properties.getIm() != null ? properties.getIm() : new MateOneProperties.Im();
+        var policy = new vip.mate.mateone.application.im.OfficialImRoutingApplicationService.OfficialImPolicy(
+                im.getOfficialWebhookSecret(),
+                im.getCommandTtlSeconds()
+        );
+        return new vip.mate.mateone.application.im.OfficialImRoutingApplicationService(
+                routingRepository,
+                deviceRepository,
+                deviceControlRepository,
+                sharingRepository,
+                notificationServiceProvider.getIfAvailable(),
+                eventPublisherProvider.getIfAvailable(),
+                auditServiceProvider.getIfAvailable(),
+                policy
+        );
+    }
 }

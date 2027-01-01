@@ -14,6 +14,8 @@ public class MateOneProperties {
     private SaasCloud saasCloud = new SaasCloud();
     private Cloud cloud = new Cloud();
     private Billing billing = new Billing();
+    private Im im = new Im();
+    private Sharing sharing = new Sharing();
 
     public Jwt getJwt() { return jwt; }
     public void setJwt(Jwt jwt) { this.jwt = jwt; }
@@ -33,6 +35,10 @@ public class MateOneProperties {
     public void setCloud(Cloud cloud) { this.cloud = cloud; }
     public Billing getBilling() { return billing; }
     public void setBilling(Billing billing) { this.billing = billing; }
+    public Im getIm() { return im; }
+    public void setIm(Im im) { this.im = im; }
+    public Sharing getSharing() { return sharing; }
+    public void setSharing(Sharing sharing) { this.sharing = sharing; }
 
     public static class Jwt {
         private String secret = "mateone-dev-jwt-secret-change-in-production-256bit-key!";
@@ -222,5 +228,25 @@ public class MateOneProperties {
         public void setCheckoutBaseUrl(String checkoutBaseUrl) { this.checkoutBaseUrl = checkoutBaseUrl; }
         public long getOrderTtlSeconds() { return orderTtlSeconds; }
         public void setOrderTtlSeconds(long orderTtlSeconds) { this.orderTtlSeconds = orderTtlSeconds; }
+    }
+
+    public static class Im {
+        private String officialWebhookSecret = "mateone-dev-im-webhook-secret-change-prod";
+        private long commandTtlSeconds = 300L;
+
+        public String getOfficialWebhookSecret() { return officialWebhookSecret; }
+        public void setOfficialWebhookSecret(String officialWebhookSecret) { this.officialWebhookSecret = officialWebhookSecret; }
+        public long getCommandTtlSeconds() { return commandTtlSeconds; }
+        public void setCommandTtlSeconds(long commandTtlSeconds) { this.commandTtlSeconds = commandTtlSeconds; }
+    }
+
+    public static class Sharing {
+        private String shareBaseUrl = "https://app.mate.vip/share";
+        private long defaultTtlSeconds = 604800L;
+
+        public String getShareBaseUrl() { return shareBaseUrl; }
+        public void setShareBaseUrl(String shareBaseUrl) { this.shareBaseUrl = shareBaseUrl; }
+        public long getDefaultTtlSeconds() { return defaultTtlSeconds; }
+        public void setDefaultTtlSeconds(long defaultTtlSeconds) { this.defaultTtlSeconds = defaultTtlSeconds; }
     }
 }

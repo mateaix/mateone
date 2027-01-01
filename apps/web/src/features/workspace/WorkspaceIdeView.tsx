@@ -123,6 +123,7 @@ import {
   findLastCompanionName,
   isModelSelectionStorageKey,
   readCachedModelLabel,
+  clearDraftStorage,
   readDraftStorage,
   readModelSelectionStorage,
   readSavedHarness,
@@ -1682,6 +1683,7 @@ export function WorkspaceIdeView({
       setSessionLoadError(null);
       setSessionLoading(false);
       setSessionError(deletedId, null);
+      clearDraftStorage(deletedId);
       onSessionChange?.(null);
       onSessionsMutated?.();
     } catch (err) {

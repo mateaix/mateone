@@ -1239,6 +1239,25 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
         );
     }
 
+    let is_context_overflow = [
+        "413",
+        "payload too large",
+        "request entity too large",
+        "request_too_large",
+        "context_length_exceeded",
+        "maximum context length",
+        "prompt is too long",
+        "context window exceeded",
+        "too many tokens",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle));
+    if is_context_overflow {
+        return format!(
+            "[CLI_CONTEXT_OVERFLOW] {canonical} 当前会话上下文或请求体超出模型上限，请点击「压缩上下文」或开启新会话后重试。\n原始信息: {trimmed}"
+        );
+    }
+
     let is_rate_limited = [
         "429",
         "rate limit",

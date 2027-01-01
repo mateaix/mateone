@@ -699,6 +699,22 @@ impl LocalSchedulerStore {
     }
 
     pub fn delete_schedule(&self, id: &str, keep_runs: bool) -> bool {
+        let active_run_ids: Vec<String> = {
+            let guard = self.data.read();
+            if !guard.schedules.iter().any(|s| s.id == id) {
+                return false;
+            }
+            guard
+                .runs
+                .iter()
+                .filter(|r| r.schedule_id == id && r.status == "running")
+                .map(|r| r.id.clone())
+                .collect()
+        };
+        for run_id in active_run_ids {
+            let _ = self.abort_run(&run_id);
+        }
+
         let mut guard = self.data.write();
         let Some(pos) = guard.schedules.iter().position(|s| s.id == id) else {
             return false;

@@ -104,6 +104,7 @@ export function WorkspaceErrorBanner({
     .replace(/^\[CLI_LOGIN_REQUIRED\]\s*/, '')
     .replace(/^\[CLI_TURN_STALLED\]\s*/, '')
     .replace(/^\[CLI_TOOL_LOOP_DETECTED\]\s*/, '')
+    .replace(/^\[CLI_CONTEXT_OVERFLOW\]\s*/, '')
     .replace(/^\[CLI_RATE_LIMITED\]\s*/, '')
     .replace(/^\[CLI_MODEL_UNAVAILABLE\]\s*/, '')
     .replace(/^\[CLI_UPSTREAM_UNREACHABLE\]\s*/, '');

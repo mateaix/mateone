@@ -7,6 +7,7 @@ import { parseAttachedImagesFromPrompt, type ParsedImageAttachment } from './com
 import type { BotSummary } from './composerPalette';
 import type { ConsensusDebateState } from './consensusDebate';
 import { parseProcessNotes } from './turnProcessNotes';
+import { collapseCarriageReturnProgress } from './mcpToolLoop';
 import { formatModelShort } from './usageDisplay';
 
 export interface AgentSession {
@@ -187,7 +188,7 @@ export function appendToolOutputDelta(
   const idx = list.findIndex((item) => item.id === ev.toolCallId);
   if (idx === -1) return list;
   const prev = list[idx];
-  const combined = `${prev.liveOutput ?? ''}${ev.delta}`;
+  const combined = collapseCarriageReturnProgress(`${prev.liveOutput ?? ''}${ev.delta}`);
   const trimmed = combined.length > maxChars ? combined.slice(combined.length - maxChars) : combined;
   return list.map((item, i) => (i === idx ? { ...item, liveOutput: trimmed } : item));
 }
@@ -256,13 +257,67 @@ export function readDraftStorage(sessionId: string | null): string {
   }
 }
 
+export const DRAFT_INDEX_KEY = 'mateone.draft.__index.v1';
+export const MAX_STORED_DRAFTS = 40;
+
+function readDraftIndex(): string[] {
+  try {
+    const raw = localStorage.getItem(DRAFT_INDEX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDraftIndex(ids: string[]): void {
+  try {
+    if (ids.length === 0) {
+      localStorage.removeItem(DRAFT_INDEX_KEY);
+    } else {
+      localStorage.setItem(DRAFT_INDEX_KEY, JSON.stringify(ids));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearDraftStorage(sessionId: string | null): void {
+  try {
+    const bucket = sessionId ?? 'new';
+    localStorage.removeItem(`mateone.draft.${bucket}`);
+    if (bucket !== 'new') {
+      writeDraftIndex(readDraftIndex().filter((id) => id !== bucket));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function writeDraftStorage(sessionId: string | null, text: string): void {
   try {
-    const key = `mateone.draft.${sessionId ?? 'new'}`;
+    const bucket = sessionId ?? 'new';
+    const key = `mateone.draft.${bucket}`;
     if (text.trim()) {
       localStorage.setItem(key, text);
+      if (bucket !== 'new') {
+        const nextIdx = [bucket, ...readDraftIndex().filter((id) => id !== bucket)];
+        while (nextIdx.length > MAX_STORED_DRAFTS) {
+          const evicted = nextIdx.pop();
+          if (evicted && evicted !== 'new') {
+            localStorage.removeItem(`mateone.draft.${evicted}`);
+          }
+        }
+        writeDraftIndex(nextIdx);
+      }
     } else {
       localStorage.removeItem(key);
+      if (bucket !== 'new') {
+        writeDraftIndex(readDraftIndex().filter((id) => id !== bucket));
+      }
     }
   } catch {
     // ignore storage errors

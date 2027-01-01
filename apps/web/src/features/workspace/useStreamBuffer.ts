@@ -104,6 +104,10 @@ export interface SessionStreamView {
   error: string | null;
 }
 
+export function shouldAcceptStreamChunk(streaming: boolean, aborted: boolean): boolean {
+  return streaming && !aborted;
+}
+
 export function appendThinkingChunk(existing: string, incoming: string): string {
   if (!incoming) return existing;
   if (!existing) return incoming;
@@ -291,6 +295,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           publishSnapshots();
         },
         setStatus: (ev: LocalCliStatusEvent | null) => {
+          if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.streamStatus = ev;
           publishSnapshots();
         },
@@ -300,17 +305,18 @@ export function useStreamBuffer(viewSessionId: string | null) {
           publishSnapshots();
         },
         appendDelta: (delta: string) => {
-          if (!delta) return;
+          if (!delta || !shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.pendingDelta += delta;
           scheduleFlush(slot);
         },
         appendThinking: (delta: string) => {
-          if (!delta) return;
+          if (!delta || !shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.pendingThinking += delta;
           scheduleFlush(slot);
         },
         appendToolOutput: (ev: LocalCliToolOutputDeltaEvent) => {
           if (!ev.toolCallId || !ev.delta) return;
+          if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           const prev = slot.pendingToolOutputs.get(ev.toolCallId) ?? '';
           const combined = prev + ev.delta;
           slot.pendingToolOutputs.set(
@@ -320,6 +326,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           scheduleFlush(slot);
         },
         upsertTool: (ev: CliToolCallEvent) => {
+          if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           const preToolNote = (slot.streamBuffer + slot.pendingDelta).trim();
           if (preToolNote) {
             if (slot.cliProcessNotes.length < 20) {
@@ -336,6 +343,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           publishSnapshots();
         },
         completeTool: (ev: CliToolResultEvent) => {
+          if (!shouldAcceptStreamChunk(slot.streaming, slot.abortController.signal.aborted)) return;
           slot.cliTools = completeToolCall(slot.cliTools, ev);
           publishSnapshots();
         },

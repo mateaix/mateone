@@ -191,3 +191,36 @@ export function computeVisibleUnreadIds<
     .map((item) => item.session.id)
     .filter((id) => Boolean(unreadMap[id]));
 }
+
+export const DEFAULT_RESTORE_ARCHIVE_GRACE_MS = 24 * 60 * 60 * 1000;
+
+export function canAutoArchiveSession(params: {
+  sessionId: string;
+  status?: string;
+  pinnedIds: ReadonlySet<string>;
+  activeStreamingIds: ReadonlySet<string>;
+  recentlyRestoredAtMs?: number | null;
+  nowMs?: number;
+  restoreGraceMs?: number;
+}): boolean {
+  const {
+    sessionId,
+    status,
+    pinnedIds,
+    activeStreamingIds,
+    recentlyRestoredAtMs,
+    nowMs = Date.now(),
+    restoreGraceMs = DEFAULT_RESTORE_ARCHIVE_GRACE_MS,
+  } = params;
+  if (!sessionId || status === 'archived') return false;
+  if (pinnedIds.has(sessionId)) return false;
+  if (activeStreamingIds.has(sessionId)) return false;
+  if (
+    typeof recentlyRestoredAtMs === 'number' &&
+    recentlyRestoredAtMs > 0 &&
+    nowMs - recentlyRestoredAtMs < restoreGraceMs
+  ) {
+    return false;
+  }
+  return true;
+}

@@ -262,6 +262,7 @@ const STANDALONE_TOO_LARGE_PHRASES = [
 ];
 
 const CONTEXT_OVERFLOW_PHRASES = [
+  '[cli_context_overflow]',
   'context_length_exceeded',
   'maximum context length',
   'prompt is too long',

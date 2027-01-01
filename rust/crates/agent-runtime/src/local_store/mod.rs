@@ -319,8 +319,10 @@ impl LocalWorkspaceStore {
         let prev_len = guard.sessions.len();
         guard.sessions.retain(|s| s.id != id);
         guard.messages.remove(id);
+        let prev_goals = guard.goals.len();
+        guard.goals.retain(|g| g.session_id.as_deref() != Some(id));
         let removed = guard.sessions.len() != prev_len;
-        if removed {
+        if removed || guard.goals.len() != prev_goals {
             self.persist_locked(&guard)?;
         }
         Ok(removed)
@@ -1537,6 +1539,38 @@ mod tests {
         assert_eq!(full.messages.len(), 5);
         assert_eq!(full.has_more, None);
 
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn delete_session_cascades_session_goals() {
+        let path = std::env::temp_dir().join(format!(
+            "mateone-cascade-goal-test-{}.json",
+            Uuid::new_v4().simple()
+        ));
+        let store = LocalWorkspaceStore::open_at(path.clone());
+        let sess = store
+            .create_session(CreateLocalSessionReq {
+                title: Some("Goal Session".to_string()),
+                harness_kind: Some("claude-code".to_string()),
+                working_dir: Some(".".to_string()),
+                provider_id: None,
+                model_id: None,
+                source: None,
+                im_inbox_bound: None,
+            })
+            .unwrap();
+        let sid = sess.session.id;
+        store
+            .create_goal(UpsertLocalGoalReq {
+                session_id: Some(sid.clone()),
+                objective: Some("Finish refactor".to_string()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(store.list_goals_filtered(Some(&sid)).len(), 1);
+        assert!(store.delete_session(&sid).unwrap());
+        assert!(store.list_goals_filtered(Some(&sid)).is_empty());
         let _ = fs::remove_file(&path);
     }
 }

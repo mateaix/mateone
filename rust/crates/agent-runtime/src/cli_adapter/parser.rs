@@ -55,12 +55,26 @@ pub(crate) fn preview_json(val: &Value, max_len: usize) -> String {
         Value::String(s) => s.clone(),
         other => other.to_string(),
     };
-    if raw.chars().count() <= max_len {
-        raw
-    } else {
-        let truncated: String = raw.chars().take(max_len).collect();
-        format!("{truncated}...")
+    let collapsed = crate::exec::collapse_carriage_return_progress(&raw);
+    let total_chars = collapsed.chars().count();
+    if total_chars <= max_len {
+        return collapsed;
     }
+    if max_len < 48 {
+        let truncated: String = collapsed.chars().take(max_len).collect();
+        return format!("{truncated}...");
+    }
+    let marker_reserve = 28usize;
+    let body_budget = max_len.saturating_sub(marker_reserve);
+    let head_chars = body_budget / 3;
+    let tail_chars = body_budget.saturating_sub(head_chars);
+    let omitted = total_chars.saturating_sub(head_chars + tail_chars);
+    let head: String = collapsed.chars().take(head_chars).collect();
+    let tail: String = collapsed
+        .chars()
+        .skip(total_chars.saturating_sub(tail_chars))
+        .collect();
+    format!("{head}\n...[{omitted} chars omitted]...\n{tail}")
 }
 
 fn is_aider_banner_line(trimmed: &str) -> bool {

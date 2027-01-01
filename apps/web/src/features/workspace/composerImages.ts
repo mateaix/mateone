@@ -371,6 +371,17 @@ export function buildMultimodalChatContent(promptText: string): ChatMessageConte
   return parts;
 }
 
+export function formatImageAttachmentPathNote(img: {
+  name: string;
+  path?: string | null;
+  mime?: string | null;
+}): string {
+  const sanitize = (raw: string) => raw.replace(/[\r\n\t\x00-\x1f\x7f]+/g, ' ').trim();
+  const safeName = sanitize(img.name) || 'image';
+  const safePath = img.path ? sanitize(img.path) : '';
+  return safePath ? `[Image: ${safeName} (${safePath})]` : `[Image: ${safeName}]`;
+}
+
 export function stripImageDataUrlsForCli(promptText: string): string {
   return promptText.replace(ATTACHED_IMAGE_RE, (_full, attrs: string) => {
     const name = readXmlAttr(attrs, 'name') || 'image';

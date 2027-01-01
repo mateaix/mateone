@@ -145,3 +145,25 @@ fn pure_chat_sandbox_enrichment_and_updated_auth_guidance() {
         Some("codex/gpt-6.2-sol")
     );
 }
+
+#[test]
+fn preview_json_folds_cr_progress_and_preserves_head_and_tail() {
+    let raw = format!(
+        "START_CMD\nBuilding 1%\rBuilding 100%\n{}\nFINAL_ERROR: boom",
+        "middle log payload line\n".repeat(40)
+    );
+    let preview = super::parser::preview_json(&serde_json::Value::String(raw), 220);
+    assert!(preview.contains("START_CMD"));
+    assert!(preview.contains("Building 100%"));
+    assert!(!preview.contains("Building 1%"));
+    assert!(preview.contains("FINAL_ERROR: boom"));
+    assert!(preview.contains("chars omitted"));
+}
+
+#[test]
+fn classify_cli_error_detects_context_overflow_before_rate_limit() {
+    let msg_413 = super::classify_cli_error("claude-code", "HTTP 413 Payload Too Large", 1);
+    assert!(msg_413.starts_with("[CLI_CONTEXT_OVERFLOW]"), "got {msg_413}");
+    let msg_ctx = super::classify_cli_error("codex", "error: context_length_exceeded", 1);
+    assert!(msg_ctx.starts_with("[CLI_CONTEXT_OVERFLOW]"), "got {msg_ctx}");
+}

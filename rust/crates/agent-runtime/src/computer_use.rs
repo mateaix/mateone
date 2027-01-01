@@ -237,6 +237,75 @@ pub fn check_not_host_pid(pid: u32) -> Result<(), String> {
     Ok(())
 }
 
+pub fn extract_hotkey_keys_value(payload: &Value) -> Value {
+    if let Some(v) = payload.get("keys").filter(|v| !v.is_null()) {
+        return v.clone();
+    }
+    if let Some(v) = payload.get("shortcut").filter(|v| !v.is_null()) {
+        return v.clone();
+    }
+    let mut parts: Vec<Value> = Vec::new();
+    match payload.get("modifiers") {
+        Some(Value::Array(arr)) => {
+            for item in arr {
+                if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    parts.push(Value::String(s.to_string()));
+                }
+            }
+        }
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                parts.push(Value::String(trimmed.to_string()));
+            }
+        }
+        _ => {}
+    }
+    if let Some(k) = payload
+        .get("key")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        parts.push(Value::String(k.to_string()));
+    }
+    if parts.is_empty() {
+        Value::Null
+    } else {
+        Value::Array(parts)
+    }
+}
+
+pub fn extract_run_step(step: &Value, idx: usize) -> Result<(String, Value), String> {
+    let raw = step
+        .get("tool")
+        .or_else(|| step.get("action"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("INVALID_REQUEST: step {idx} missing 'tool'."))?;
+    let normalized = raw.strip_prefix("computer_").unwrap_or(raw);
+    if normalized == "run_steps" {
+        return Err("INVALID_REQUEST: nested run_steps is forbidden.".to_string());
+    }
+    let mut args_map = step
+        .get("args")
+        .or_else(|| step.get("arguments"))
+        .and_then(|v| v.as_object())
+        .cloned()
+        .unwrap_or_default();
+    if let Some(step_obj) = step.as_object() {
+        for (k, v) in step_obj {
+            if !matches!(k.as_str(), "tool" | "action" | "args" | "arguments")
+                && !args_map.contains_key(k)
+            {
+                args_map.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    Ok((normalized.to_string(), Value::Object(args_map)))
+}
+
 pub fn parse_and_validate_hotkey_keys(raw: &Value) -> Result<Vec<String>, String> {
     let raw_parts: Vec<String> = match raw {
         Value::String(s) => vec![s.clone()],
@@ -626,7 +695,8 @@ impl ComputerUseManager {
                 self.require_enabled_and_active().await?;
                 let pid = payload.get("pid").and_then(|v| v.as_u64()).map(|p| p as u32);
                 if let Some(p) = pid { check_not_host_pid(p)?; }
-                let keys = parse_and_validate_hotkey_keys(payload.get("keys").unwrap_or(&Value::Null))?;
+                let raw_keys = extract_hotkey_keys_value(&payload);
+                let keys = parse_and_validate_hotkey_keys(&raw_keys)?;
                 if let Some(reason) = is_blocked_hotkey(&keys) { return Err(format!("HOTKEY_BLOCKED: {reason}")); }
                 tokio::task::spawn_blocking(move || {
                     ensure_safe_keyboard_target(pid)?;
@@ -673,16 +743,12 @@ impl ComputerUseManager {
                 let delay_ms = payload.get("delayMs").and_then(|v| v.as_u64()).unwrap_or(0).min(2000);
                 let mut results = Vec::with_capacity(steps.len());
                 for (idx, step) in steps.iter().enumerate() {
-                    let Some(tool) = step.get("tool").and_then(|v| v.as_str()) else {
-                        return Err(format!("INVALID_REQUEST: step {idx} missing 'tool'."));
-                    };
-                    if tool == "run_steps" { return Err("INVALID_REQUEST: nested run_steps is forbidden.".to_string()); }
-                    let mut args = step.get("args").cloned().unwrap_or_else(|| json!({}));
+                    let (tool, mut args) = extract_run_step(step, idx)?;
                     if let Some(obj) = args.as_object_mut() {
                         if !obj.contains_key("pid") { if let Some(p) = payload.get("pid") { obj.insert("pid".to_string(), p.clone()); } }
                         if !obj.contains_key("windowId") { if let Some(w) = payload.get("windowId") { obj.insert("windowId".to_string(), w.clone()); } }
                     }
-                    match Box::pin(self.dispatch_action(tool, args)).await {
+                    match Box::pin(self.dispatch_action(&tool, args)).await {
                         Ok(res) => results.push(json!({ "step": idx, "tool": tool, "ok": true, "result": res })),
                         Err(err) => {
                             results.push(json!({ "step": idx, "tool": tool, "ok": false, "error": err }));
@@ -806,5 +872,39 @@ mod tests {
         assert!(parse_and_validate_hotkey_keys(&json!(["cmd", "shift"])).is_err());
         assert!(parse_and_validate_hotkey_keys(&json!(["cmd", "a", "b"])).is_err());
         assert!(parse_and_validate_hotkey_keys(&json!(["a"])).is_err());
+    }
+
+    #[test]
+    fn extracts_hotkey_from_keys_shortcut_and_modifiers_forms() {
+        let from_keys = extract_hotkey_keys_value(&json!({ "keys": ["command", "k"] }));
+        assert_eq!(parse_and_validate_hotkey_keys(&from_keys).unwrap(), vec!["cmd", "k"]);
+
+        let from_shortcut = extract_hotkey_keys_value(&json!({ "shortcut": "cmd+k" }));
+        assert_eq!(parse_and_validate_hotkey_keys(&from_shortcut).unwrap(), vec!["cmd", "k"]);
+
+        let from_mods = extract_hotkey_keys_value(&json!({ "modifiers": ["command", "shift"], "key": "p" }));
+        assert_eq!(parse_and_validate_hotkey_keys(&from_mods).unwrap(), vec!["cmd", "shift", "p"]);
+
+        let blocked_raw = extract_hotkey_keys_value(&json!({ "modifiers": ["cmd", "ctrl"], "key": "q" }));
+        let blocked = parse_and_validate_hotkey_keys(&blocked_raw).unwrap();
+        assert!(is_blocked_hotkey(&blocked).is_some());
+    }
+
+    #[test]
+    fn extracts_run_steps_from_args_arguments_inline_and_prefixed_names() {
+        let (t1, a1) = extract_run_step(&json!({ "tool": "hotkey", "args": { "keys": ["cmd", "k"] } }), 0).unwrap();
+        assert_eq!(t1, "hotkey");
+        assert_eq!(a1, json!({ "keys": ["cmd", "k"] }));
+
+        let (t2, a2) = extract_run_step(&json!({ "tool": "computer_hotkey", "arguments": { "modifiers": ["command"], "key": "k" } }), 1).unwrap();
+        assert_eq!(t2, "hotkey");
+        assert_eq!(a2, json!({ "modifiers": ["command"], "key": "k" }));
+
+        let (t3, a3) = extract_run_step(&json!({ "action": "press_key", "key": "escape" }), 2).unwrap();
+        assert_eq!(t3, "press_key");
+        assert_eq!(a3, json!({ "key": "escape" }));
+
+        assert!(extract_run_step(&json!({ "tool": "run_steps" }), 0).is_err());
+        assert!(extract_run_step(&json!({ "tool": "computer_run_steps" }), 0).is_err());
     }
 }

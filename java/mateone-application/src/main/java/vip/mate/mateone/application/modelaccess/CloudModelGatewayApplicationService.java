@@ -87,6 +87,33 @@ public class CloudModelGatewayApplicationService {
     ) {
     }
 
+    public record AuxiliaryModelHealthSummary(
+            int totalChannels,
+            int healthyChannels,
+            int degradedChannels
+    ) {
+    }
+
+    public record CloudBootstrapMeta(
+            String region,
+            String minClientVersion,
+            List<String> relayEndpoints,
+            Map<String, Boolean> featureFlags,
+            Map<String, String> featureFlagPayloads,
+            AuxiliaryModelHealthSummary auxiliaryModelHealth
+    ) {
+    }
+
+    public record CloudBootstrapDefaults(
+            String region,
+            String minClientVersion,
+            List<String> relayEndpoints
+    ) {
+        public static CloudBootstrapDefaults defaults() {
+            return new CloudBootstrapDefaults("cn", "0.3.0", List.of("http://127.0.0.1:8083"));
+        }
+    }
+
     public record ClientBootstrapBundle(
             String configVersion,
             String etag,
@@ -96,6 +123,7 @@ public class CloudModelGatewayApplicationService {
             List<AccessibleCloudModelView> models,
             EnterpriseGovernanceApplicationService.GovernancePolicySnapshot governance,
             HarnessBootstrapSummary harness,
+            CloudBootstrapMeta cloud,
             long generatedAtMs
     ) {
     }
@@ -146,6 +174,8 @@ public class CloudModelGatewayApplicationService {
     private final CloudLlmProxyPort proxyPort;
     private final AuditApplicationService auditService;
     private final HarnessCapabilityApplicationService harnessCapabilityService;
+    private final vip.mate.mateone.application.release.ClientReleaseControlApplicationService releaseControlService;
+    private final CloudBootstrapDefaults cloudDefaults;
     private final AtomicLong selectionSeq = new AtomicLong(0L);
     private static final int MAX_RPM_LIMITER_ENTRIES = 10_000;
     private final ConcurrentHashMap<String, TokenBucketRateLimiter> rpmLimiters = new ConcurrentHashMap<>();
@@ -164,7 +194,7 @@ public class CloudModelGatewayApplicationService {
     ) {
         this(
                 billingRepo, channelRepo, policyRepo, usageRepo, accountRepo,
-                saasBilling, governanceService, secretVault, proxyPort, auditService, null
+                saasBilling, governanceService, secretVault, proxyPort, auditService, null, null, null
         );
     }
 
@@ -181,6 +211,28 @@ public class CloudModelGatewayApplicationService {
             AuditApplicationService auditService,
             HarnessCapabilityApplicationService harnessCapabilityService
     ) {
+        this(
+                billingRepo, channelRepo, policyRepo, usageRepo, accountRepo,
+                saasBilling, governanceService, secretVault, proxyPort, auditService,
+                harnessCapabilityService, null, null
+        );
+    }
+
+    public CloudModelGatewayApplicationService(
+            BillingRepository billingRepo,
+            ModelUpstreamChannelRepository channelRepo,
+            ModelDistributionPolicyRepository policyRepo,
+            DailyModelUsageRepository usageRepo,
+            AccountRepository accountRepo,
+            SaasBillingApplicationService saasBilling,
+            EnterpriseGovernanceApplicationService governanceService,
+            SecretVaultPort secretVault,
+            CloudLlmProxyPort proxyPort,
+            AuditApplicationService auditService,
+            HarnessCapabilityApplicationService harnessCapabilityService,
+            vip.mate.mateone.application.release.ClientReleaseControlApplicationService releaseControlService,
+            CloudBootstrapDefaults cloudDefaults
+    ) {
         this.billingRepo = billingRepo;
         this.channelRepo = channelRepo;
         this.policyRepo = policyRepo;
@@ -192,6 +244,8 @@ public class CloudModelGatewayApplicationService {
         this.proxyPort = proxyPort;
         this.auditService = auditService;
         this.harnessCapabilityService = harnessCapabilityService;
+        this.releaseControlService = releaseControlService;
+        this.cloudDefaults = cloudDefaults != null ? cloudDefaults : CloudBootstrapDefaults.defaults();
     }
 
     public List<AccessibleCloudModelView> listAccessibleModels(String accountId, String tenantId) {
@@ -252,6 +306,16 @@ public class CloudModelGatewayApplicationService {
     }
 
     public ClientBootstrapBundle buildClientBootstrap(String accountId, String tenantId, String gatewayBaseUrl) {
+        return buildClientBootstrap(accountId, tenantId, gatewayBaseUrl, null, null);
+    }
+
+    public ClientBootstrapBundle buildClientBootstrap(
+            String accountId,
+            String tenantId,
+            String gatewayBaseUrl,
+            String clientVersion,
+            String clientRegion
+    ) {
         AccountWallet wallet = saasBilling.getOrCreateWallet(accountId);
         List<AccessibleCloudModelView> models = listAccessibleModels(accountId, tenantId);
         var gov = governanceService.getPolicy(tenantId);
@@ -260,7 +324,11 @@ public class CloudModelGatewayApplicationService {
         digestInput.append(tenantId == null ? "org-default" : tenantId).append('|')
                 .append(wallet.planTier()).append('|')
                 .append("gov:").append(gov.policyVersion()).append('|');
+        int totalChannels = 0;
+        int healthyChannels = 0;
         for (AccessibleCloudModelView m : models) {
+            totalChannels += m.totalChannels();
+            healthyChannels += m.healthyChannels();
             digestInput.append(m.modelId()).append(':')
                     .append(m.inputCostPerMtokMicros()).append(':')
                     .append(m.outputCostPerMtokMicros()).append(':')
@@ -288,6 +356,31 @@ public class CloudModelGatewayApplicationService {
             );
             digestInput.append("hb:").append(eff.etag()).append('|');
         }
+        String effRegion = (clientRegion == null || clientRegion.isBlank())
+                ? cloudDefaults.region()
+                : clientRegion.trim().toLowerCase(java.util.Locale.ROOT);
+        Map<String, Boolean> flags = Map.of();
+        Map<String, String> flagPayloads = Map.of();
+        String flagDigest = "none";
+        if (releaseControlService != null) {
+            var eval = releaseControlService.evaluateFlags(accountId, tenantId, effRegion, clientVersion);
+            flags = eval.flags();
+            flagPayloads = eval.payloads();
+            flagDigest = eval.digest();
+        }
+        CloudBootstrapMeta cloudMeta = new CloudBootstrapMeta(
+                effRegion,
+                cloudDefaults.minClientVersion(),
+                cloudDefaults.relayEndpoints(),
+                flags,
+                flagPayloads,
+                new AuxiliaryModelHealthSummary(totalChannels, healthyChannels, Math.max(0, totalChannels - healthyChannels))
+        );
+        digestInput.append("cloud:").append(effRegion).append(':')
+                .append(cloudDefaults.minClientVersion()).append(':')
+                .append(flagDigest).append(':')
+                .append(healthyChannels).append('/').append(totalChannels).append('|');
+
         String hash = sha256Hex(digestInput.toString()).substring(0, 16);
         String etag = "\"" + hash + "\"";
         String version = "v" + gov.policyVersion() + "-" + hash.substring(0, 8);
@@ -300,6 +393,7 @@ public class CloudModelGatewayApplicationService {
                 models,
                 gov,
                 harnessSummary,
+                cloudMeta,
                 Instant.now().toEpochMilli()
         );
     }

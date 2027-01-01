@@ -40,6 +40,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "/api/v1/auth/local-skip",
             "/api/v1/auth/password-reset/request",
             "/api/v1/auth/password-reset/confirm",
+            "/api/v1/auth/providers",
+            "/api/v1/auth/discovery",
+            "/api/v1/auth/sso/discovery",
+            "/api/v1/auth/otp/",
+            "/api/v1/updates/",
             "/api/v1/i18n/",
             "/api/v1/appearance/themes",
             "/api/v1/shares/",
@@ -124,7 +129,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                     "jwt",
                                     null,
                                     null,
-                                    null
+                                    null,
+                                    c.scopedTenantId()
                             ));
                             filterChain.doFilter(request, response);
                             return;
@@ -277,6 +283,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private static boolean isPublic(String path) {
+        if (path != null) {
+            if ("/api/v1/auth/qr/handoffs".equals(path)) {
+                return true;
+            }
+            if (path.startsWith("/api/v1/auth/qr/handoffs/")
+                    && (path.endsWith("/claim") || path.endsWith("/poll"))) {
+                return true;
+            }
+        }
         for (String prefix : PUBLIC_PREFIXES) {
             if (path.startsWith(prefix)) {
                 return true;

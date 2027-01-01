@@ -19,8 +19,11 @@ import java.util.regex.Pattern;
 public class TraceContextFilter extends OncePerRequestFilter {
 
     public static final String TRACEPARENT_HEADER = "traceparent";
+    public static final String REQUEST_ID_HEADER = "X-Request-Id";
     private static final Pattern TRACEPARENT_RE =
             Pattern.compile("^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$");
+    private static final Pattern REQUEST_ID_RE =
+            Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$");
 
     @Override
     protected void doFilterInternal(
@@ -44,14 +47,22 @@ public class TraceContextFilter extends OncePerRequestFilter {
             traceparent = "00-" + traceId + "-" + spanId + "-01";
         }
 
+        String incomingReqId = request.getHeader(REQUEST_ID_HEADER);
+        String requestId = (incomingReqId != null && REQUEST_ID_RE.matcher(incomingReqId.trim()).matches())
+                ? incomingReqId.trim()
+                : traceId;
+
         MDC.put("traceId", traceId);
         MDC.put("spanId", spanId);
+        MDC.put("requestId", requestId);
         response.setHeader(TRACEPARENT_HEADER, traceparent);
+        response.setHeader(REQUEST_ID_HEADER, requestId);
         try {
             filterChain.doFilter(request, response);
         } finally {
             MDC.remove("traceId");
             MDC.remove("spanId");
+            MDC.remove("requestId");
         }
     }
 }

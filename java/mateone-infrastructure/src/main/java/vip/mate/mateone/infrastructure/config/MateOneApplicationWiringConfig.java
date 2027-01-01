@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import vip.mate.mateone.application.appearance.AppearanceApplicationService;
 import vip.mate.mateone.application.appearance.PreferencesApplicationService;
 import vip.mate.mateone.application.auth.AuthApplicationService;
+import vip.mate.mateone.application.auth.CloudAuthApplicationService;
 import vip.mate.mateone.application.automation.GoalApplicationService;
 import vip.mate.mateone.application.automation.SchedulerApplicationService;
 import vip.mate.mateone.application.bot.BotApplicationService;
@@ -21,6 +22,7 @@ import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.modelaccess.SaasBillingApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.pr.PrFollowupApplicationService;
+import vip.mate.mateone.application.release.ClientReleaseControlApplicationService;
 import vip.mate.mateone.application.security.AuditApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.session.SubagentApplicationService;
@@ -209,6 +211,55 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
+    public CloudAuthApplicationService cloudAuthApplicationService(
+            AuthApplicationService authService,
+            AccountRepository accountRepository,
+            AppearancePreferenceRepository appearanceRepository,
+            PasswordHasherPort passwordHasher,
+            TenantRepository tenantRepository,
+            vip.mate.mateone.domain.identity.AuthVerificationCodeRepository otpRepository,
+            vip.mate.mateone.domain.identity.QrLoginHandoffRepository qrRepository,
+            vip.mate.mateone.domain.identity.SsoConnectionRepository ssoRepository,
+            AuditApplicationService auditService,
+            MateOneProperties properties,
+            org.springframework.core.env.Environment environment
+    ) {
+        String[] activeProfiles = environment != null ? environment.getActiveProfiles() : new String[0];
+        var cloud = properties.getCloud() != null ? properties.getCloud() : new MateOneProperties.Cloud();
+        var policy = new CloudAuthApplicationService.CloudAuthPolicy(
+                cloud.getRegion(),
+                cloud.getMinClientVersion(),
+                properties.getSecurity() == null || properties.getSecurity().isLocalSkipEnabled(),
+                cloud.isSsoEnabled(),
+                properties.isExposeResetTokenInDev(activeProfiles),
+                cloud.getQrHandoffTtlSeconds(),
+                cloud.getOtpTtlSeconds(),
+                cloud.getOtpCooldownSeconds()
+        );
+        return new CloudAuthApplicationService(
+                authService,
+                accountRepository,
+                appearanceRepository,
+                passwordHasher,
+                tenantRepository,
+                otpRepository,
+                qrRepository,
+                ssoRepository,
+                auditService,
+                policy
+        );
+    }
+
+    @Bean
+    public ClientReleaseControlApplicationService clientReleaseControlApplicationService(
+            vip.mate.mateone.domain.release.CloudFeatureFlagRepository flagRepository,
+            vip.mate.mateone.domain.release.ClientReleaseRepository releaseRepository,
+            AuditApplicationService auditService
+    ) {
+        return new ClientReleaseControlApplicationService(flagRepository, releaseRepository, auditService);
+    }
+
+    @Bean
     public CloudModelGatewayApplicationService cloudModelGatewayApplicationService(
             BillingRepository billingRepo,
             ModelUpstreamChannelRepository channelRepo,
@@ -220,8 +271,16 @@ public class MateOneApplicationWiringConfig {
             SecretVaultPort secretVault,
             CloudLlmProxyPort proxyPort,
             ObjectProvider<AuditApplicationService> auditServiceProvider,
-            ObjectProvider<HarnessCapabilityApplicationService> harnessCapabilityServiceProvider
+            ObjectProvider<HarnessCapabilityApplicationService> harnessCapabilityServiceProvider,
+            ObjectProvider<ClientReleaseControlApplicationService> releaseControlServiceProvider,
+            MateOneProperties properties
     ) {
+        var cloud = properties.getCloud() != null ? properties.getCloud() : new MateOneProperties.Cloud();
+        var defaults = new CloudModelGatewayApplicationService.CloudBootstrapDefaults(
+                cloud.getRegion(),
+                cloud.getMinClientVersion(),
+                cloud.getRelayEndpoints()
+        );
         return new CloudModelGatewayApplicationService(
                 billingRepo,
                 channelRepo,
@@ -233,7 +292,9 @@ public class MateOneApplicationWiringConfig {
                 secretVault,
                 proxyPort,
                 auditServiceProvider.getIfAvailable(),
-                harnessCapabilityServiceProvider.getIfAvailable()
+                harnessCapabilityServiceProvider.getIfAvailable(),
+                releaseControlServiceProvider.getIfAvailable(),
+                defaults
         );
     }
 

@@ -10,14 +10,41 @@ public final class AuthContext {
             String authMethod,
             String apiKeyId,
             String apiKeyTenantId,
-            String apiKeyScopes
+            String apiKeyScopes,
+            String scopedTenantId
     ) {
         public Principal(String accountId, String username, String role, boolean localSkip) {
-            this(accountId, username, role, localSkip, "jwt", null, null, null);
+            this(accountId, username, role, localSkip, "jwt", null, null, null, null);
+        }
+
+        public Principal(
+                String accountId,
+                String username,
+                String role,
+                boolean localSkip,
+                String authMethod,
+                String apiKeyId,
+                String apiKeyTenantId,
+                String apiKeyScopes
+        ) {
+            this(accountId, username, role, localSkip, authMethod, apiKeyId, apiKeyTenantId, apiKeyScopes, null);
         }
 
         public boolean isAdmin() {
             return "admin".equalsIgnoreCase(role);
+        }
+
+        public String effectiveTenantId(String headerTenantId) {
+            if (apiKeyTenantId != null && !apiKeyTenantId.isBlank()) {
+                return apiKeyTenantId.trim();
+            }
+            if (scopedTenantId != null && !scopedTenantId.isBlank()) {
+                return scopedTenantId.trim();
+            }
+            if (headerTenantId != null && !headerTenantId.isBlank()) {
+                return headerTenantId.trim();
+            }
+            return "org-default";
         }
     }
 

@@ -513,6 +513,39 @@ public class AuthApplicationService {
     private record IssuedSessionWithId(AuthTokensResult result, String refreshTokenId) {
     }
 
+    public AuthTokensResult issueSessionTokensForAccount(Account account) {
+        return issueSession(account, null);
+    }
+
+    public AuthTokensResult issueScopedTokensForAccount(Account account, String tenantId) {
+        int tv = Math.max(1, account.tokenVersion());
+        String tid = (tenantId == null || tenantId.isBlank()) ? "org-default" : tenantId.trim();
+        String access = tokenIssuer.issueScopedAccessToken(
+                account.id(), account.username(), account.role(), account.skipLoginLocal(), tv, tid
+        );
+        String refresh = tokenIssuer.issueRefreshToken(
+                account.id(), account.username(), account.role(), account.skipLoginLocal(), tv
+        );
+        if (refreshTokenRepository != null) {
+            long now = Instant.now().toEpochMilli();
+            String refreshId = "rt_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            String familyId = "fam_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            refreshTokenRepository.save(new RefreshToken(
+                    refreshId,
+                    account.id(),
+                    sha256Hex(refresh),
+                    familyId,
+                    null,
+                    false,
+                    now + policyConfig.refreshTtlSeconds() * 1000L,
+                    now,
+                    null
+            ));
+        }
+        List<Device> devices = deviceRepository.findByAccountId(account.id());
+        return new AuthTokensResult(access, refresh, toProfile(account, devices));
+    }
+
     private AuthTokensResult issueSession(Account account, String existingFamilyId) {
         return issueSessionWithRefreshId(account, existingFamilyId).result();
     }

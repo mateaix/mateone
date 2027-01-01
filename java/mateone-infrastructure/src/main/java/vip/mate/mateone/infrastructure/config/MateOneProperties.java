@@ -12,6 +12,7 @@ public class MateOneProperties {
     private Cors cors = new Cors();
     private Security security = new Security();
     private SaasCloud saasCloud = new SaasCloud();
+    private Cloud cloud = new Cloud();
 
     public Jwt getJwt() { return jwt; }
     public void setJwt(Jwt jwt) { this.jwt = jwt; }
@@ -27,6 +28,8 @@ public class MateOneProperties {
     public void setSecurity(Security security) { this.security = security; }
     public SaasCloud getSaasCloud() { return saasCloud; }
     public void setSaasCloud(SaasCloud saasCloud) { this.saasCloud = saasCloud; }
+    public Cloud getCloud() { return cloud; }
+    public void setCloud(Cloud cloud) { this.cloud = cloud; }
 
     public static class Jwt {
         private String secret = "mateone-dev-jwt-secret-change-in-production-256bit-key!";
@@ -178,5 +181,30 @@ public class MateOneProperties {
         public void setGeminiBaseUrl(String geminiBaseUrl) { this.geminiBaseUrl = geminiBaseUrl; }
         public String getGeminiApiKey() { return geminiApiKey; }
         public void setGeminiApiKey(String geminiApiKey) { this.geminiApiKey = geminiApiKey; }
+    }
+
+    public static class Cloud {
+        private String region = "cn";
+        private String minClientVersion = "0.3.0";
+        private java.util.List<String> relayEndpoints = java.util.List.of("http://127.0.0.1:8083");
+        private boolean ssoEnabled = true;
+        private long qrHandoffTtlSeconds = 300L;
+        private long otpTtlSeconds = 300L;
+        private long otpCooldownSeconds = 30L;
+
+        public String getRegion() { return region; }
+        public void setRegion(String region) { this.region = region; }
+        public String getMinClientVersion() { return minClientVersion; }
+        public void setMinClientVersion(String minClientVersion) { this.minClientVersion = minClientVersion; }
+        public java.util.List<String> getRelayEndpoints() { return relayEndpoints; }
+        public void setRelayEndpoints(java.util.List<String> relayEndpoints) { this.relayEndpoints = relayEndpoints; }
+        public boolean isSsoEnabled() { return ssoEnabled; }
+        public void setSsoEnabled(boolean ssoEnabled) { this.ssoEnabled = ssoEnabled; }
+        public long getQrHandoffTtlSeconds() { return qrHandoffTtlSeconds; }
+        public void setQrHandoffTtlSeconds(long qrHandoffTtlSeconds) { this.qrHandoffTtlSeconds = qrHandoffTtlSeconds; }
+        public long getOtpTtlSeconds() { return otpTtlSeconds; }
+        public void setOtpTtlSeconds(long otpTtlSeconds) { this.otpTtlSeconds = otpTtlSeconds; }
+        public long getOtpCooldownSeconds() { return otpCooldownSeconds; }
+        public void setOtpCooldownSeconds(long otpCooldownSeconds) { this.otpCooldownSeconds = otpCooldownSeconds; }
     }
 }

@@ -49,17 +49,23 @@ public class JjwtTokenIssuerAdapter implements TokenIssuerPort {
 
     @Override
     public String issueAccessToken(String accountId, String username, String role, boolean localSkip, int tokenVersion) {
-        return issue(accountId, username, role, localSkip, "access", Math.max(1, tokenVersion), properties.getJwt().getAccessTtlSeconds());
+        return issue(accountId, username, role, localSkip, "access", Math.max(1, tokenVersion), null, properties.getJwt().getAccessTtlSeconds());
+    }
+
+    @Override
+    public String issueScopedAccessToken(String accountId, String username, String role, boolean localSkip, int tokenVersion, String tenantId) {
+        String tid = (tenantId == null || tenantId.isBlank()) ? null : tenantId.trim();
+        return issue(accountId, username, role, localSkip, "access", Math.max(1, tokenVersion), tid, properties.getJwt().getAccessTtlSeconds());
     }
 
     @Override
     public String issueRefreshToken(String accountId, String username, String role, boolean localSkip, int tokenVersion) {
-        return issue(accountId, username, role, localSkip, "refresh", Math.max(1, tokenVersion), properties.getJwt().getRefreshTtlSeconds());
+        return issue(accountId, username, role, localSkip, "refresh", Math.max(1, tokenVersion), null, properties.getJwt().getRefreshTtlSeconds());
     }
 
-    private String issue(String accountId, String username, String role, boolean localSkip, String typ, int tokenVersion, long ttlSec) {
+    private String issue(String accountId, String username, String role, boolean localSkip, String typ, int tokenVersion, String scopedTenantId, long ttlSec) {
         Instant now = Instant.now();
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .id(java.util.UUID.randomUUID().toString())
                 .subject(accountId)
                 .claim("username", username)
@@ -68,9 +74,11 @@ public class JjwtTokenIssuerAdapter implements TokenIssuerPort {
                 .claim("typ", typ)
                 .claim("tv", tokenVersion)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(ttlSec)))
-                .signWith(key)
-                .compact();
+                .expiration(Date.from(now.plusSeconds(ttlSec)));
+        if (scopedTenantId != null && !scopedTenantId.isBlank()) {
+            builder.claim("tid", scopedTenantId);
+        }
+        return builder.signWith(key).compact();
     }
 
     @Override
@@ -83,13 +91,15 @@ public class JjwtTokenIssuerAdapter implements TokenIssuerPort {
                     .getPayload();
             Integer tv = claims.get("tv", Integer.class);
             int tokenVersion = (tv == null || tv < 1) ? 1 : tv;
+            String scopedTenantId = claims.get("tid", String.class);
             return Optional.of(new TokenClaims(
                     claims.getSubject(),
                     claims.get("username", String.class),
                     claims.get("role", String.class),
                     Boolean.TRUE.equals(claims.get("localSkip", Boolean.class)),
                     claims.get("typ", String.class),
-                    tokenVersion
+                    tokenVersion,
+                    (scopedTenantId == null || scopedTenantId.isBlank()) ? null : scopedTenantId
             ));
         } catch (JwtException | IllegalArgumentException ex) {
             return Optional.empty();

@@ -68,7 +68,8 @@ export function SidebarTaskMenu({
     >
       <button
         type="button"
-        role="menuitem"
+        role="menuitemcheckbox"
+        aria-checked={isPinned}
         onClick={() => {
           onTogglePin();
           onClose();
@@ -80,7 +81,8 @@ export function SidebarTaskMenu({
       </button>
       <button
         type="button"
-        role="menuitem"
+        role="menuitemcheckbox"
+        aria-checked={isUnread}
         data-testid="task-menu-toggle-unread"
         onClick={() => {
           onToggleUnread();

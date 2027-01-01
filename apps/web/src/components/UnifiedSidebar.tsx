@@ -1120,6 +1120,8 @@ export function UnifiedSidebar({
             <button
               type="button"
               data-testid="sidebar-task-filter-btn"
+              aria-haspopup="menu"
+              aria-expanded={filterOpen}
               onClick={() => setFilterOpen((v) => !v)}
               className="mo-hover inline-flex h-7 min-w-0 shrink cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap"
               style={{ color: 'var(--mo-fg-secondary)' }}
@@ -1217,11 +1219,13 @@ export function UnifiedSidebar({
             </div>
 
             {filterOpen && (
-              <div className="mo-popover-panel absolute left-2 top-8 z-30 w-44 rounded-2xl p-1">
+              <div role="menu" className="mo-popover-panel absolute left-2 top-8 z-30 w-44 rounded-2xl p-1">
                 {(['all', 'inbox', 'working', 'snoozed', 'archived'] as TaskFilter[]).map((key) => (
                   <button
                     key={key}
                     type="button"
+                    role="menuitemradio"
+                    aria-checked={taskFilter === key}
                     onClick={() => {
                       setTaskFilter(key);
                       setFilterOpen(false);

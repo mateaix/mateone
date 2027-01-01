@@ -360,8 +360,10 @@ export function WorkspaceIdeView({
   const triggerActiveRef = useRef(false);
   useWorkspaceShortcuts({
     streaming,
+    inspectorOpen,
     triggerActiveRef,
     onToggleInspector: () => setInspectorOpen((v) => !v),
+    onCloseInspector: () => setInspectorOpen(false),
     onStopStream: () => { sessionGoal.onUserStop(); stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid)); arenaAbortRef.current?.abort(); },
   });
 

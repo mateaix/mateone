@@ -198,3 +198,54 @@ export function formatCooldownRemaining(remainingMs: number): string {
   if (mins > 0) return `${mins}m ${String(secs).padStart(2, '0')}s`;
   return `${secs}s`;
 }
+
+const SERVICE_BACKOFF_BASE_MS = 2_000;
+const SERVICE_BACKOFF_MAX_MS = 60_000;
+const serviceBackoffMap = new Map<string, { failures: number; retryAfterMs: number }>();
+let onlineListenerBound = false;
+
+function ensureOnlineResetListener(): void {
+  if (onlineListenerBound || typeof window === 'undefined') return;
+  onlineListenerBound = true;
+  window.addEventListener('online', () => {
+    clearServiceBackoff();
+  });
+}
+
+export function recordServiceFailureBackoff(
+  serviceKey: string,
+  nowMs = Date.now(),
+): { failures: number; delayMs: number; retryAfterMs: number } {
+  ensureOnlineResetListener();
+  const key = serviceKey.trim();
+  const prev = serviceBackoffMap.get(key);
+  const failures = (prev?.failures ?? 0) + 1;
+  const delayMs = Math.min(
+    SERVICE_BACKOFF_MAX_MS,
+    SERVICE_BACKOFF_BASE_MS * Math.pow(2, Math.max(0, failures - 1)),
+  );
+  const retryAfterMs = nowMs + delayMs;
+  if (key) {
+    serviceBackoffMap.set(key, { failures, retryAfterMs });
+  }
+  return { failures, delayMs, retryAfterMs };
+}
+
+export function getServiceBackoffRemainingMs(
+  serviceKey: string,
+  nowMs = Date.now(),
+): number {
+  const key = serviceKey.trim();
+  const entry = serviceBackoffMap.get(key);
+  if (!entry) return 0;
+  const rem = entry.retryAfterMs - nowMs;
+  return rem > 0 ? rem : 0;
+}
+
+export function clearServiceBackoff(serviceKey?: string): void {
+  if (!serviceKey) {
+    serviceBackoffMap.clear();
+    return;
+  }
+  serviceBackoffMap.delete(serviceKey.trim());
+}

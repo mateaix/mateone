@@ -74,7 +74,7 @@ impl LocalWorkspaceStore {
             fs::create_dir_all(parent).map_err(|e| format!("create data dir failed: {e}"))?;
         }
         let json =
-            serde_json::to_string_pretty(guard).map_err(|e| format!("serialize store: {e}"))?;
+            serde_json::to_string(guard).map_err(|e| format!("serialize store: {e}"))?;
         let tmp = self.path.with_extension("json.tmp");
         fs::write(&tmp, json.as_bytes()).map_err(|e| format!("write temp store: {e}"))?;
         if let Err(e) = fs::rename(&tmp, &self.path) {
@@ -219,13 +219,52 @@ impl LocalWorkspaceStore {
     }
 
     pub fn get_session_detail(&self, id: &str) -> Option<LocalSessionDetailView> {
+        self.get_session_detail_page(id, None, None)
+    }
+
+    pub fn get_session_detail_page(
+        &self,
+        id: &str,
+        limit: Option<usize>,
+        before_seq: Option<i64>,
+    ) -> Option<LocalSessionDetailView> {
         let guard = self.data.read();
         let session = guard.sessions.iter().find(|s| s.id == id)?.clone();
-        let messages = guard.messages.get(id).cloned().unwrap_or_default();
+        let all_messages = guard.messages.get(id).map(Vec::as_slice).unwrap_or(&[]);
+        let total_len = all_messages.len();
         let now = Utc::now().timestamp_millis();
+
+        if limit.is_none() && before_seq.is_none() {
+            return Some(LocalSessionDetailView {
+                session: build_session_view(session, total_len, now),
+                messages: all_messages.to_vec(),
+                has_more: None,
+                oldest_seq: None,
+                total_messages: None,
+            });
+        }
+
+        let filtered: Vec<LocalMessage> = match before_seq {
+            Some(seq) => all_messages.iter().filter(|m| m.seq < seq).cloned().collect(),
+            None => all_messages.to_vec(),
+        };
+        let filtered_len = filtered.len();
+        let (messages, has_more) = match limit {
+            Some(lim) => {
+                let take = lim.max(1).min(filtered_len);
+                let start = filtered_len.saturating_sub(take);
+                (filtered[start..].to_vec(), start > 0)
+            }
+            None => (filtered, false),
+        };
+        let oldest_seq = messages.first().map(|m| m.seq);
+
         Some(LocalSessionDetailView {
-            session: build_session_view(session, messages.len(), now),
+            session: build_session_view(session, total_len, now),
             messages,
+            has_more: Some(has_more),
+            oldest_seq,
+            total_messages: Some(total_len),
         })
     }
 
@@ -235,6 +274,7 @@ impl LocalWorkspaceStore {
         let Some(pos) = guard.sessions.iter().position(|s| s.id == id) else {
             return Ok(None);
         };
+        let mut should_compact_archived = false;
         {
             let s = &mut guard.sessions[pos];
             if let Some(title) = req.title {
@@ -244,6 +284,9 @@ impl LocalWorkspaceStore {
                 }
             }
             if let Some(status) = req.status {
+                if status == "archived" {
+                    should_compact_archived = true;
+                }
                 s.status = status;
             }
             if let Some(pid) = req.provider_id {
@@ -259,6 +302,11 @@ impl LocalWorkspaceStore {
                 }
             }
             s.updated_at = now;
+        }
+        if should_compact_archived {
+            if let Some(msgs) = guard.messages.get_mut(id) {
+                while compact_session_tool_calls(msgs, 100) > 0 {}
+            }
         }
         let updated = guard.sessions[pos].clone();
         let msg_count = guard.messages.get(id).map(Vec::len).unwrap_or(0);
@@ -421,6 +469,11 @@ impl LocalWorkspaceStore {
                 _ => {}
             }
             s.updated_at = now;
+        }
+        if matches!(action, "archive" | "complete") {
+            if let Some(msgs) = guard.messages.get_mut(id) {
+                while compact_session_tool_calls(msgs, 100) > 0 {}
+            }
         }
         let updated = guard.sessions[pos].clone();
         let msg_count = guard.messages.get(id).map(Vec::len).unwrap_or(0);
@@ -1007,6 +1060,81 @@ fn count_and_snippet_in_text(text: &str, needle_lower: &str) -> (usize, Option<S
     (count, Some(formatted))
 }
 
+const TOOL_PREVIEW_COMPACT_THRESHOLD_BYTES: usize = 512;
+
+fn compact_head_tail_utf8(text: &str, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text.to_string();
+    }
+    let marker = "\n...[compacted]...\n";
+    let body_budget = max_bytes.saturating_sub(marker.len());
+    let head_budget = body_budget / 3;
+    let tail_budget = body_budget.saturating_sub(head_budget);
+    let mut head_end = head_budget.min(text.len());
+    while head_end > 0 && !text.is_char_boundary(head_end) {
+        head_end -= 1;
+    }
+    let mut tail_start = text.len().saturating_sub(tail_budget).max(head_end);
+    while tail_start < text.len() && !text.is_char_boundary(tail_start) {
+        tail_start += 1;
+    }
+    format!("{}{}{}", &text[..head_end], marker, &text[tail_start..])
+}
+
+pub(crate) fn compact_session_tool_calls(messages: &mut [LocalMessage], max_batch: usize) -> usize {
+    let limit = max_batch.max(1);
+    let mut compacted_messages = 0usize;
+
+    for msg in messages.iter_mut() {
+        if compacted_messages >= limit {
+            break;
+        }
+        let Some(raw) = msg.tool_calls_json.as_deref() else {
+            continue;
+        };
+        if raw.len() <= TOOL_PREVIEW_COMPACT_THRESHOLD_BYTES {
+            continue;
+        }
+        let Ok(mut parsed) = serde_json::from_str::<serde_json::Value>(raw) else {
+            continue;
+        };
+        let Some(items) = parsed.as_array_mut() else {
+            continue;
+        };
+        let mut changed = false;
+        for item in items.iter_mut() {
+            let Some(obj) = item.as_object_mut() else {
+                continue;
+            };
+            if obj.get("compacted").and_then(|v| v.as_bool()).unwrap_or(false) {
+                continue;
+            }
+            let mut item_changed = false;
+            for field in ["outputPreview", "inputPreview"] {
+                if let Some(val) = obj.get(field).and_then(|v| v.as_str()) {
+                    if val.len() > TOOL_PREVIEW_COMPACT_THRESHOLD_BYTES {
+                        let shrunk = compact_head_tail_utf8(val, TOOL_PREVIEW_COMPACT_THRESHOLD_BYTES);
+                        obj.insert(field.to_string(), serde_json::Value::String(shrunk));
+                        item_changed = true;
+                    }
+                }
+            }
+            if item_changed {
+                obj.insert("compacted".to_string(), serde_json::Value::Bool(true));
+                changed = true;
+            }
+        }
+        if changed {
+            if let Ok(next_json) = serde_json::to_string(&parsed) {
+                msg.tool_calls_json = Some(next_json);
+                compacted_messages += 1;
+            }
+        }
+    }
+
+    compacted_messages
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1320,6 +1448,94 @@ mod tests {
 
         assert!(store.delete_goal(&g3.id).unwrap());
         assert!(store.list_goals_filtered(Some("sess_alpha")).is_empty());
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn compacts_oversized_archived_tool_calls_in_bounded_batches() {
+        let huge_out = format!("HEAD_OK\n{}\nTAIL_ERR", "x".repeat(1200));
+        let make_msg = |seq: i64, out: &str| LocalMessage {
+            id: format!("m_{seq}"),
+            session_id: "s1".to_string(),
+            seq,
+            role: "assistant".to_string(),
+            harness_kind: Some("claude-code".to_string()),
+            sender_name: Some("Bot".to_string()),
+            content_text: String::new(),
+            tool_calls_json: Some(
+                serde_json::json!([{ "toolName": "bash", "outputPreview": out }]).to_string(),
+            ),
+            usage_json: None,
+            created_at: seq,
+        };
+        let mut msgs = vec![
+            make_msg(1, &huge_out),
+            make_msg(2, &huge_out),
+            make_msg(3, "small ok"),
+        ];
+        assert_eq!(compact_session_tool_calls(&mut msgs, 1), 1);
+        let first_val: serde_json::Value =
+            serde_json::from_str(msgs[0].tool_calls_json.as_deref().unwrap()).unwrap();
+        let preview = first_val[0]["outputPreview"].as_str().unwrap();
+        assert_eq!(first_val[0]["compacted"], serde_json::json!(true));
+        assert!(preview.contains("HEAD_OK"));
+        assert!(preview.contains("...[compacted]..."));
+        assert!(preview.contains("TAIL_ERR"));
+        // Next batch picks up message 2 only; message 3 stays untouched
+        assert_eq!(compact_session_tool_calls(&mut msgs, 10), 1);
+        assert_eq!(compact_session_tool_calls(&mut msgs, 10), 0);
+    }
+
+    #[test]
+    fn paginates_session_detail_backwards_with_min_one_message() {
+        let path = std::env::temp_dir().join(format!(
+            "mateone-page-test-{}.json",
+            Uuid::new_v4().simple()
+        ));
+        let store = LocalWorkspaceStore::open_at(path.clone());
+        let sess = store
+            .create_session(CreateLocalSessionReq {
+                title: Some("Long".to_string()),
+                harness_kind: Some("claude-code".to_string()),
+                working_dir: Some(".".to_string()),
+                provider_id: None,
+                model_id: None,
+                source: None,
+                im_inbox_bound: None,
+            })
+            .unwrap();
+        let sid = sess.session.id;
+        for i in 1..=5 {
+            store
+                .append_message(
+                    &sid,
+                    AppendLocalMessageReq {
+                        role: "user".to_string(),
+                        harness_kind: Some("claude-code".to_string()),
+                        sender_name: Some("User".to_string()),
+                        content_text: format!("msg-{i}"),
+                        tool_calls_json: None,
+                        usage_json: None,
+                    },
+                )
+                .unwrap();
+        }
+        let page1 = store.get_session_detail_page(&sid, Some(2), None).unwrap();
+        assert_eq!(page1.messages.len(), 2);
+        assert_eq!(page1.messages[0].seq, 4);
+        assert_eq!(page1.has_more, Some(true));
+        assert_eq!(page1.oldest_seq, Some(4));
+        assert_eq!(page1.total_messages, Some(5));
+
+        let page2 = store.get_session_detail_page(&sid, Some(0), page1.oldest_seq).unwrap();
+        assert_eq!(page2.messages.len(), 1); // always at least 1 message
+        assert_eq!(page2.messages[0].seq, 3);
+        assert_eq!(page2.has_more, Some(true));
+
+        let full = store.get_session_detail(&sid).unwrap();
+        assert_eq!(full.messages.len(), 5);
+        assert_eq!(full.has_more, None);
 
         let _ = fs::remove_file(&path);
     }

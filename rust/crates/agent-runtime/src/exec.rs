@@ -1,11 +1,92 @@
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
+use tokio::sync::Semaphore;
 
 const MAX_OUTPUT_BYTES: usize = 64 * 1024;
+static HEAVY_COMMAND_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
+static HEAVY_COMMAND_LIMIT: OnceLock<usize> = OnceLock::new();
+static ACTIVE_HEAVY_COMMANDS: AtomicUsize = AtomicUsize::new(0);
+
+fn heavy_command_limit() -> usize {
+    *HEAVY_COMMAND_LIMIT.get_or_init(|| {
+        let cpus = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4);
+        (cpus / 4).clamp(1, 4)
+    })
+}
+
+fn heavy_command_semaphore() -> Arc<Semaphore> {
+    Arc::clone(
+        HEAVY_COMMAND_SEMAPHORE.get_or_init(|| Arc::new(Semaphore::new(heavy_command_limit()))),
+    )
+}
+
+struct HeavyPermitGuard {
+    _permit: tokio::sync::OwnedSemaphorePermit,
+}
+
+impl Drop for HeavyPermitGuard {
+    fn drop(&mut self) {
+        ACTIVE_HEAVY_COMMANDS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+pub fn heavy_command_concurrency_stats() -> (usize, usize) {
+    (
+        ACTIVE_HEAVY_COMMANDS.load(Ordering::Acquire),
+        heavy_command_limit(),
+    )
+}
+
+pub fn is_heavy_command(command: &str) -> bool {
+    let lower = command.trim().to_ascii_lowercase();
+    const HEAVY_SUBSTRINGS: &[&str] = &[
+        "cargo build",
+        "cargo test",
+        "cargo check",
+        "cargo clippy",
+        "cargo doc",
+        "rustc ",
+        "npm install",
+        "npm ci",
+        "npm run build",
+        "npm test",
+        "pnpm install",
+        "pnpm build",
+        "pnpm test",
+        "yarn install",
+        "yarn build",
+        "yarn test",
+        "bun install",
+        "bun build",
+        "bun test",
+        "vitest",
+        "jest",
+        "pytest",
+        "docker build",
+        "xcodebuild",
+        "webpack",
+        "vite build",
+        "cmake --build",
+        "go build",
+        "go test",
+        "gradle",
+        "mvn ",
+    ];
+    if HEAVY_SUBSTRINGS.iter().any(|p| lower.contains(p)) {
+        return true;
+    }
+    lower
+        .split(|c: char| c.is_whitespace() || c == '&' || c == '|' || c == ';')
+        .any(|tok| matches!(tok, "tsc" | "make"))
+}
 const DESTRUCTIVE_PATTERNS: &[&str] = &[
     "rm -rf /",
     "rm -rf ~",
@@ -245,6 +326,18 @@ pub async fn run_workspace_command(
     };
 
     let clamped_timeout = timeout_secs.clamp(1, 30);
+    let _heavy_guard = if is_heavy_command(trimmed_cmd) {
+        let sem = heavy_command_semaphore();
+        match sem.acquire_owned().await {
+            Ok(permit) => {
+                ACTIVE_HEAVY_COMMANDS.fetch_add(1, Ordering::AcqRel);
+                Some(HeavyPermitGuard { _permit: permit })
+            }
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
     let started = Instant::now();
 
     let mut proc_cmd = if cfg!(target_os = "windows") {
@@ -344,5 +437,18 @@ mod tests {
         assert!(out.contains("FATAL_TAIL_ERROR: assertion failed at main.rs:42"));
         assert!(out.contains("lines /"));
         assert!(out.contains("bytes omitted"));
+    }
+
+    #[test]
+    fn classifies_heavy_commands_and_bounds_concurrency_ledger() {
+        assert!(is_heavy_command("cargo test --workspace"));
+        assert!(is_heavy_command("pnpm build && tsc --noEmit"));
+        assert!(is_heavy_command("npx vitest run"));
+        assert!(!is_heavy_command("git status"));
+        assert!(!is_heavy_command("ls -la src/"));
+        assert!(!is_heavy_command("echo hello"));
+
+        let (_active, max) = heavy_command_concurrency_stats();
+        assert!((1..=4).contains(&max));
     }
 }

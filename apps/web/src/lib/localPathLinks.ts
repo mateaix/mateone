@@ -179,11 +179,46 @@ export function parseLocalFileReference(token: string): ParsedLocalFileRef | nul
 }
 
 function normalizeRootForCompare(root: string): string {
-  return stripFileScheme(root).trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  return normalizePosixSegments(stripFileScheme(root).trim()).replace(/\/+$/, '');
+}
+
+export function normalizePosixSegments(input: string): string {
+  const raw = input.replace(/\\/g, '/');
+  if (!raw) return '';
+
+  let prefix = '';
+  let rest = raw;
+  const driveMatch = /^([A-Za-z]:)(\/|$)/.exec(raw);
+  if (driveMatch) {
+    prefix = driveMatch[2] === '/' ? `${driveMatch[1]}/` : driveMatch[1];
+    rest = raw.slice(prefix.length);
+  } else if (raw.startsWith('/')) {
+    prefix = '/';
+    rest = raw.slice(1);
+  }
+
+  const isAbs = prefix.endsWith('/');
+  const out: string[] = [];
+  for (const seg of rest.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      if (out.length > 0 && out[out.length - 1] !== '..') {
+        out.pop();
+      } else if (!isAbs) {
+        out.push('..');
+      }
+      continue;
+    }
+    out.push(seg);
+  }
+
+  const joined = out.join('/');
+  if (prefix) return `${prefix}${joined}`;
+  return joined || '.';
 }
 
 export function normalizeWorkspaceRelativePath(rawPath: string, workspaceRoot: string): string {
-  const clean = safeDecodePercentPath(stripFileScheme(rawPath)).trim().replace(/\\/g, '/');
+  const clean = normalizePosixSegments(safeDecodePercentPath(stripFileScheme(rawPath)).trim());
   const normRoot = normalizeRootForCompare(workspaceRoot);
   if (normRoot && normRoot !== '.' && clean.startsWith(`${normRoot}/`)) {
     return clean.slice(normRoot.length + 1);
@@ -195,7 +230,7 @@ export function normalizeWorkspaceRelativePath(rawPath: string, workspaceRoot: s
 }
 
 export function resolveAbsolutePath(rawPath: string, workspaceRoot: string): string {
-  const clean = stripFileScheme(rawPath).trim().replace(/\\/g, '/');
+  const clean = normalizePosixSegments(stripFileScheme(rawPath).trim());
   if (clean.startsWith('/') || /^[A-Za-z]:\//.test(clean)) {
     return clean;
   }
@@ -204,7 +239,33 @@ export function resolveAbsolutePath(rawPath: string, workspaceRoot: string): str
   if (!normRoot || normRoot === '.') {
     return rel;
   }
-  return `${normRoot}/${rel}`;
+  return normalizePosixSegments(`${normRoot}/${rel}`);
+}
+
+export function matchAttachmentFallbackPath(
+  candidatePath: string,
+  workspaceRoot: string,
+  attachmentPaths: readonly string[],
+): string | null {
+  const normRel = normalizeWorkspaceRelativePath(candidatePath, workspaceRoot);
+  const normAbs = resolveAbsolutePath(candidatePath, workspaceRoot);
+  if (!normRel || normRel === '.') return null;
+
+  for (const att of attachmentPaths) {
+    const attRel = normalizeWorkspaceRelativePath(att, workspaceRoot);
+    const attAbs = resolveAbsolutePath(att, workspaceRoot);
+    if (attRel === normRel || attAbs === normAbs) {
+      return att;
+    }
+  }
+
+  const base = normRel.split('/').pop() ?? '';
+  if (!base) return null;
+  const baseMatches = attachmentPaths.filter((att) => {
+    const attRel = normalizeWorkspaceRelativePath(att, workspaceRoot);
+    return (attRel.split('/').pop() ?? '') === base;
+  });
+  return baseMatches.length === 1 ? baseMatches[0] : null;
 }
 
 export interface QuickOpenFileDetail {

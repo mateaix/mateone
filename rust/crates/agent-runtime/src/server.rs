@@ -1295,11 +1295,21 @@ async fn local_store_create_session(
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionDetailPageQuery {
+    #[serde(default)]
+    limit: Option<usize>,
+    #[serde(default)]
+    before_seq: Option<i64>,
+}
+
 async fn local_store_get_session(
     State(state): State<RuntimeAppState>,
     Path(id): Path<String>,
+    Query(q): Query<SessionDetailPageQuery>,
 ) -> impl IntoResponse {
-    match state.local_store.get_session_detail(&id) {
+    match state.local_store.get_session_detail_page(&id, q.limit, q.before_seq) {
         Some(detail) => (StatusCode::OK, Json(serde_json::to_value(detail).unwrap())),
         None => store_not_found("session"),
     }

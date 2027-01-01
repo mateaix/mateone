@@ -36,6 +36,28 @@ export interface WorkspaceErrorBannerProps {
   onEditPrompt?: (prompt: string) => void;
 }
 
+const REDUNDANT_USER_REJECTION_PHRASES = [
+  'permission rejected by user',
+  'user rejected',
+  'action declined by user',
+  'approval denied by user',
+  'cancelled by user',
+  'canceled by user',
+];
+
+export function shouldSuppressRedundantRejectionBanner(errText: string): boolean {
+  const clean = errText.trim().toLowerCase();
+  if (!clean) return false;
+  if (
+    /\b(401|403|404|413|429|500|502|503|econnrefused|etimedout|quota|rate[\s_-]?limit)\b/.test(
+      clean,
+    )
+  ) {
+    return false;
+  }
+  return REDUNDANT_USER_REJECTION_PHRASES.some((phrase) => clean.includes(phrase));
+}
+
 export function WorkspaceErrorBanner({
   errText,
   isZh = false,
@@ -177,6 +199,10 @@ export function WorkspaceErrorBanner({
       setAltSelection(preferred?.value ?? '');
     }
   }, [altOptions, altSelection, nowMs]);
+
+  if (shouldSuppressRedundantRejectionBanner(errText)) {
+    return null;
+  }
 
   return (
     <div

@@ -55,6 +55,12 @@ pub struct LocalMessage {
 pub struct LocalSessionDetailView {
     pub session: LocalSessionView,
     pub messages: Vec<LocalMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_more: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oldest_seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_messages: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

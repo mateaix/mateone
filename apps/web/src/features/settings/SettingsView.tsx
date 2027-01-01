@@ -25,6 +25,7 @@ import { SettingsDesktopUpdateSection } from './SettingsDesktopUpdateSection';
 import { SettingsDiagnosticsSection } from './SettingsDiagnosticsSection';
 import { SettingsEnterpriseConnectSection } from './SettingsEnterpriseConnectSection';
 import { SettingsNotificationsSection } from './SettingsNotificationsSection';
+import { SettingsCloudInboxAndFeedbackSection } from './SettingsCloudInboxAndFeedbackSection';
 import { SettingsToolchainsSection } from './SettingsToolchainsSection';
 import { SettingsTrustedWorkspacesSection } from './SettingsTrustedWorkspacesSection';
 import { useTheme } from '../../theme';
@@ -799,6 +800,8 @@ export function SettingsView() {
       <SettingsTrustedWorkspacesSection />
 
       <SettingsNotificationsSection />
+
+      <SettingsCloudInboxAndFeedbackSection />
 
       <SettingsDesktopUpdateSection />
 

@@ -43,6 +43,7 @@ import {
   type PlatformCatalogEntry,
 } from './imCatalog';
 import { ImDefaultsCard } from './ImDefaultsCard';
+import { OfficialImRoutingPanel } from './OfficialImRoutingPanel';
 import { ImPlatformLogo } from './ImPlatformLogo';
 import { ImConnectWizardModal, type ImWizardSubmitPayload } from './ImConnectWizardModal';
 
@@ -945,6 +946,9 @@ export function ImHubView() {
           </div>
         ))}
       </section>
+
+      {/* Official Cloud IM Routing & Group Policies */}
+      <OfficialImRoutingPanel />
 
       {/* Collapsible Default IM Routing Summary Bar */}
       <ImDefaultsCard

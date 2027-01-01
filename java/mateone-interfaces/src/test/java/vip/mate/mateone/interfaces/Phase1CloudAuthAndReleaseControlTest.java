@@ -414,11 +414,32 @@ class Phase1CloudAuthAndReleaseControlTest {
                 .andReturn();
         String relId = objectMapper.readTree(relRes.getResponse().getContentAsString()).at("/data/id").asText();
 
+        // Re-publishing same (channel, targetOs, targetArch, version) without id updates cleanly instead of 500
+        mockMvc.perform(post("/api/v1/admin/releases")
+                        .header("Authorization", "Bearer " + admin.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "version": "%s",
+                                  "channel": "stable",
+                                  "targetOs": "darwin",
+                                  "targetArch": "aarch64",
+                                  "downloadUrl": "https://downloads.mate.vip/MateOne_%s_aarch64.app.tar.gz",
+                                  "signature": "sig-test-tauri-v2-updated",
+                                  "releaseNotes": "Updated release notes",
+                                  "rolloutPercent": 100,
+                                  "published": true
+                                }
+                                """.formatted(ver, ver)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(relId))
+                .andExpect(jsonPath("$.data.releaseNotes").value("Updated release notes"));
+
         // Older client gets raw Tauri v2 JSON manifest (no ApiResponse wrapper)
         mockMvc.perform(get("/api/v1/updates/darwin/aarch64/0.3.3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(ver))
-                .andExpect(jsonPath("$.signature").value("sig-test-tauri-v2"))
+                .andExpect(jsonPath("$.signature").value("sig-test-tauri-v2-updated"))
                 .andExpect(jsonPath("$.pub_date").isNotEmpty())
                 .andExpect(jsonPath("$.url").isNotEmpty());
 

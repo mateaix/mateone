@@ -33,6 +33,7 @@ import {
   TemplatePickerModal,
 } from './ArtifactModals';
 import { ArtifactStudioView } from './ArtifactStudioView';
+import { CloudPublishedArtifactsPanel } from './CloudPublishedArtifactsPanel';
 import {
   ARTIFACT_UPDATED_EVENT,
   deleteArtifactById,
@@ -622,6 +623,7 @@ export function ArtifactsView({
             })}
           </div>
         )}
+        <CloudPublishedArtifactsPanel />
         </div>
       </UiWorkbenchShell>
 

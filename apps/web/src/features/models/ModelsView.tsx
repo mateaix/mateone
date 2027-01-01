@@ -26,6 +26,7 @@ import { UiButton, UiInput, UiModal } from '../../components/ui';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import { ProviderLogo } from './ProviderLogo';
 import { SmartRoutingPane } from './SmartRoutingPane';
+import { CloudCommercePanel } from './CloudCommercePanel';
 import { AddProviderModal } from './AddProviderModal';
 import { FileImportModal, LocalAppImportModal, ShareLinkModal } from './ProviderImportModals';
 import { ModelAdvancedModal } from './ModelAdvancedModal';
@@ -1314,6 +1315,9 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                     writeJsonMap(PREF_FAST_KEY, updated);
                   }}
                 />
+                {selectedEntry.key === 'mateone-personal' && (
+                  <CloudCommercePanel isZh={isZh} onWalletChanged={() => void loadAll()} />
+                )}
               </div>
 
               <ModelsSubscriptionAndShareSection

@@ -183,17 +183,33 @@ public class ClientReleaseControlApplicationService {
             throw new DomainException(ErrorCode.BAD_REQUEST, "error.release.rollout", "rolloutPercent must be between 0 and 100");
         }
         long now = Instant.now().toEpochMilli();
-        String id = isBlank(cmd.id())
-                ? "rel_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
-                : cmd.id().trim();
         String channel = isBlank(cmd.channel()) ? "stable" : cmd.channel().trim().toLowerCase(Locale.ROOT);
         String os = cmd.targetOs().trim().toLowerCase(Locale.ROOT);
         String arch = cmd.targetArch().trim().toLowerCase(Locale.ROOT);
+        String version = cmd.version().trim();
         boolean published = cmd.published() == null || cmd.published();
+
+        String id;
+        long createdAt = now;
+        if (!isBlank(cmd.id())) {
+            id = cmd.id().trim();
+        } else {
+            Optional<ClientRelease> existingOpt = releaseRepository.findByChannel(channel).stream()
+                    .filter(r -> r.targetOs().equalsIgnoreCase(os)
+                            && r.targetArch().equalsIgnoreCase(arch)
+                            && r.version().equals(version))
+                    .findFirst();
+            if (existingOpt.isPresent()) {
+                id = existingOpt.get().id();
+                createdAt = existingOpt.get().createdAt();
+            } else {
+                id = "rel_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            }
+        }
 
         ClientRelease saved = releaseRepository.save(new ClientRelease(
                 id,
-                cmd.version().trim(),
+                version,
                 channel,
                 os,
                 arch,
@@ -206,7 +222,7 @@ public class ClientReleaseControlApplicationService {
                 rollout,
                 published,
                 now,
-                now
+                createdAt
         ));
         recordAudit(actorAccountId, "release.publish", saved.id(), "ok");
         return saved;

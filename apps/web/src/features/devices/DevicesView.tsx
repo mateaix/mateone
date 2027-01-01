@@ -24,6 +24,7 @@ import {
   RemoteTerminalModal,
 } from './RemoteInteractiveModals';
 import { RemoteTopologyCard } from './RemoteTopologyCard';
+import { CloudSharingAndRelayPanel } from './CloudSharingAndRelayPanel';
 import { UnattendedStartupModal } from './UnattendedStartupModal';
 import { remoteAccessApi, type RemoteOverview } from './remoteAccessApi';
 
@@ -575,6 +576,8 @@ export function DevicesView({
             onUpdated={setOverview}
             onNotice={(msg) => setNotice(msg)}
           />
+
+          <CloudSharingAndRelayPanel defaultDeviceId={overview?.config?.deviceId} />
 
           {/* Collapsible SSH Remote Hosts section */}
           <section

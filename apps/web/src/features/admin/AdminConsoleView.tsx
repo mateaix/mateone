@@ -38,6 +38,7 @@ import { AdminCloudRoutingPanels } from './AdminCloudRoutingPanels';
 import { AdminGovernanceTab } from './AdminGovernanceTab';
 import { AdminGraphTab } from './AdminGraphTab';
 import { AdminHarnessTab } from './AdminHarnessTab';
+import { AdminCloudControlTab } from './AdminCloudControlTab';
 import { AdminModals } from './AdminModals';
 import { CloudProviderImportModal } from './CloudProviderImportModal';
 import { ExecutiveRoiTab } from './ExecutiveRoiTab';
@@ -55,10 +56,10 @@ import type {
 export function AdminConsoleView() {
   const { t } = useI18n();
 
-  const [tab, setTab] = useState<'roi' | 'governance' | 'rbac' | 'saas' | 'harness' | 'audit' | 'graph'>(() => {
+  const [tab, setTab] = useState<'roi' | 'governance' | 'rbac' | 'saas' | 'harness' | 'cloud' | 'audit' | 'graph'>(() => {
     if (typeof window !== 'undefined') {
       const q = new URLSearchParams(window.location.search).get('tab');
-      if (q === 'roi' || q === 'governance' || q === 'rbac' || q === 'saas' || q === 'harness' || q === 'audit' || q === 'graph') {
+      if (q === 'roi' || q === 'governance' || q === 'rbac' || q === 'saas' || q === 'harness' || q === 'cloud' || q === 'audit' || q === 'graph') {
         return q;
       }
     }
@@ -68,7 +69,7 @@ export function AdminConsoleView() {
   useEffect(() => {
     const syncTabFromUrl = () => {
       const q = new URLSearchParams(window.location.search).get('tab');
-      if (q === 'roi' || q === 'governance' || q === 'rbac' || q === 'saas' || q === 'harness' || q === 'audit' || q === 'graph') {
+      if (q === 'roi' || q === 'governance' || q === 'rbac' || q === 'saas' || q === 'harness' || q === 'cloud' || q === 'audit' || q === 'graph') {
         setTab(q);
       }
     };
@@ -525,7 +526,7 @@ export function AdminConsoleView() {
   }, [managedModels, catalogSearch, catalogVendor, catalogStatus]);
 
   const primaryAction =
-    tab === 'roi' || tab === 'governance' || tab === 'harness' ? null : tab === 'rbac' ? (
+    tab === 'roi' || tab === 'governance' || tab === 'harness' || tab === 'cloud' ? null : tab === 'rbac' ? (
       <UiButton variant="primary" size="sm" onClick={() => setTenantModalOpen(true)}>
         <Plus className="h-3.5 w-3.5" />
         <span>{t('admin.newTenantBtn')}</span>
@@ -620,7 +621,7 @@ export function AdminConsoleView() {
         <UiSegmentedControl
           value={tab}
           onChange={(next) => {
-            const nextTab = next as 'roi' | 'governance' | 'rbac' | 'saas' | 'harness' | 'audit' | 'graph';
+            const nextTab = next as 'roi' | 'governance' | 'rbac' | 'saas' | 'harness' | 'cloud' | 'audit' | 'graph';
             setTab(nextTab);
             if (typeof window !== 'undefined') {
               const url = new URL(window.location.href);
@@ -634,6 +635,7 @@ export function AdminConsoleView() {
             { id: 'rbac', label: t('admin.tabRbac'), count: tenants.length },
             { id: 'saas', label: t('admin.tabSaas'), count: managedModels.length },
             { id: 'harness', label: t('admin.tabHarness'), testId: 'admin-tab-harness' },
+            { id: 'cloud', label: '云端控制', testId: 'admin-tab-cloud' },
             { id: 'audit', label: t('admin.tabAudit'), count: auditLogs.length },
             { id: 'graph', label: t('admin.tabGraph'), count: graphNodes.length },
           ]}
@@ -1242,6 +1244,9 @@ export function AdminConsoleView() {
           )}
         </section>
       )}
+
+      {/* TAB: CLOUD CONTROL */}
+      {tab === 'cloud' && <AdminCloudControlTab />}
 
       {/* TAB 3: KNOWLEDGE GRAPH */}
       {tab === 'graph' && (

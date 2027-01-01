@@ -171,6 +171,54 @@ export function requeueFailedTurn(
   return [failedEntry, ...withoutDup].slice(0, MAX_ENTRIES_PER_SESSION);
 }
 
+export function normalizeEditedQueuedText(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n').map((line) => line.replace(/[ \t]+$/, ''));
+  let minIndent = Infinity;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const match = /^ +/.exec(line);
+    const width = match ? match[0].length : 0;
+    minIndent = Math.min(minIndent, width);
+  }
+  if (!Number.isFinite(minIndent) || minIndent < 2) {
+    return lines.join('\n').trim();
+  }
+  return lines
+    .map((line) => (!line.trim() ? '' : line.slice(minIndent)))
+    .join('\n')
+    .trim();
+}
+
+export function planQueuedTurnEdit(params: {
+  currentDraft: string;
+  currentChips: AttachedContextChip[];
+  currentQuote: string | null;
+  restored: QueuedTurnEntry;
+}): {
+  nextDraft: string;
+  nextChips: AttachedContextChip[];
+  nextQuote: string | null;
+  stashCurrentEntry: Omit<QueuedTurnEntry, 'id' | 'createdAt'> | null;
+} {
+  const { currentDraft, currentChips, currentQuote, restored } = params;
+  const hasCurrent =
+    Boolean(currentDraft.trim()) ||
+    currentChips.length > 0 ||
+    Boolean(currentQuote?.trim());
+  return {
+    nextDraft: normalizeEditedQueuedText(restored.text),
+    nextChips: restored.chips,
+    nextQuote: restored.quotedText,
+    stashCurrentEntry: hasCurrent
+      ? {
+          text: currentDraft.trim(),
+          chips: currentChips,
+          quotedText: currentQuote,
+        }
+      : null,
+  };
+}
+
 export function useTurnQueue(params: {
   sessionId: string | null;
   streaming: boolean;

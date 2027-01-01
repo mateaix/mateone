@@ -1321,8 +1321,12 @@ async fn local_store_delete_session(
     State(state): State<RuntimeAppState>,
     Path(id): Path<String>,
 ) -> impl IntoResponse {
+    let cancelled_turns = state.active_cli_turns.mark_session_closed(&id);
     match state.local_store.delete_session(&id) {
-        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Ok(deleted) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "deleted": deleted, "cancelledTurns": cancelled_turns })),
+        ),
         Err(e) => store_err(e),
     }
 }
@@ -1332,6 +1336,15 @@ async fn local_store_append_message(
     Path(id): Path<String>,
     Json(req): Json<AppendLocalMessageReq>,
 ) -> impl IntoResponse {
+    if state.active_cli_turns.is_session_closed(&id) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "error": "task_closed",
+                "message": "This session has been closed."
+            })),
+        );
+    }
     match state.local_store.append_message(&id, req) {
         Ok(Some(m)) => (StatusCode::CREATED, Json(serde_json::to_value(m).unwrap())),
         Ok(None) => store_not_found("session"),

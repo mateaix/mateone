@@ -322,3 +322,7 @@ pub fn set_os_window_frame(pid: u32, x: i32, y: i32, w: i32, h: i32) -> Result<(
     let _ = Command::new("xdotool").args(["windowsize", &win_id, &w.to_string(), &h.to_string()]).status();
     Ok(())
 }
+
+pub fn is_secure_keyboard_input_active() -> bool {
+    false
+}

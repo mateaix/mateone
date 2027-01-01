@@ -276,10 +276,14 @@ pub struct ActiveTurnMeta {
     pub started_at: Instant,
 }
 
+const CLOSED_SESSION_RETENTION: Duration = Duration::from_secs(10 * 60);
+
 #[derive(Default)]
 pub struct ActiveCliTurns {
     handles: Mutex<FxHashMap<String, oneshot::Sender<()>>>,
     turn_metas: Mutex<FxHashMap<String, ActiveTurnMeta>>,
+    turn_sessions: Mutex<FxHashMap<String, String>>,
+    closed_sessions: Mutex<FxHashMap<String, Instant>>,
     pub codex_pool: Arc<crate::codex_app_server::CodexAppServerPool>,
     pub acp_pool: Arc<crate::acp_client::AcpProcessPool>,
     pub permission_gate: Arc<PermissionGate>,
@@ -332,9 +336,64 @@ impl ActiveCliTurns {
     }
 
     pub fn register(&self, turn_id: &str) -> oneshot::Receiver<()> {
+        self.register_for_session(turn_id, None)
+    }
+
+    pub fn register_for_session(
+        &self,
+        turn_id: &str,
+        session_id: Option<&str>,
+    ) -> oneshot::Receiver<()> {
         let (tx, rx) = oneshot::channel();
         self.handles.lock().insert(turn_id.to_string(), tx);
+        if let Some(sid) = session_id.map(str::trim).filter(|s| !s.is_empty()) {
+            self.turn_sessions
+                .lock()
+                .insert(turn_id.to_string(), sid.to_string());
+        }
         rx
+    }
+
+    pub fn is_session_closed(&self, session_id: &str) -> bool {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return false;
+        }
+        let mut closed = self.closed_sessions.lock();
+        if let Some(&closed_at) = closed.get(sid) {
+            if closed_at.elapsed() < CLOSED_SESSION_RETENTION {
+                return true;
+            }
+            closed.remove(sid);
+        }
+        false
+    }
+
+    pub fn mark_session_closed(&self, session_id: &str) -> usize {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return 0;
+        }
+        let now = Instant::now();
+        {
+            let mut closed = self.closed_sessions.lock();
+            closed.retain(|_, ts| now.saturating_duration_since(*ts) < CLOSED_SESSION_RETENTION);
+            closed.insert(sid.to_string(), now);
+        }
+        let turn_ids: Vec<String> = {
+            let map = self.turn_sessions.lock();
+            map.iter()
+                .filter(|(_, s)| s.as_str() == sid)
+                .map(|(tid, _)| tid.clone())
+                .collect()
+        };
+        let mut cancelled = 0usize;
+        for tid in turn_ids {
+            if self.cancel(&tid) {
+                cancelled += 1;
+            }
+        }
+        cancelled
     }
 
     pub fn update_turn_meta(&self, turn_id: &str, harness: &str, cwd: &str, pid: u32) {
@@ -357,16 +416,43 @@ impl ActiveCliTurns {
     pub fn remove(&self, turn_id: &str) {
         self.handles.lock().remove(turn_id);
         self.turn_metas.lock().remove(turn_id);
+        self.turn_sessions.lock().remove(turn_id);
         self.permission_gate.cancel_for_turn(turn_id);
     }
 
     pub fn cancel(&self, turn_id: &str) -> bool {
         self.permission_gate.cancel_for_turn(turn_id);
         self.turn_metas.lock().remove(turn_id);
+        self.turn_sessions.lock().remove(turn_id);
         if let Some(tx) = self.handles.lock().remove(turn_id) {
             let _ = tx.send(());
             return true;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mark_session_closed_cancels_only_target_session_and_flags_tombstone() {
+        let turns = ActiveCliTurns::new();
+        let mut rx_a1 = turns.register_for_session("t_a1", Some("sess_a"));
+        let mut rx_a2 = turns.register_for_session("t_a2", Some("sess_a"));
+        let mut rx_b1 = turns.register_for_session("t_b1", Some("sess_b"));
+
+        assert!(!turns.is_session_closed("sess_a"));
+        assert!(!turns.is_session_closed("sess_b"));
+
+        let cancelled = turns.mark_session_closed("sess_a");
+        assert_eq!(cancelled, 2);
+        assert!(turns.is_session_closed("sess_a"));
+        assert!(!turns.is_session_closed("sess_b"));
+
+        assert!(rx_a1.try_recv().is_ok());
+        assert!(rx_a2.try_recv().is_ok());
+        assert!(rx_b1.try_recv().is_err());
     }
 }

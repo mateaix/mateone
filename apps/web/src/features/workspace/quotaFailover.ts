@@ -1,4 +1,5 @@
 import type { UiSelectOption } from '../../components/ui';
+import { isContextOverflowErrorMessage } from './contextCompaction';
 import { getActiveCooldown, recordSelectionCooldown } from './cooldownTracker';
 
 const QUOTA_ERROR_PATTERNS = [
@@ -22,6 +23,19 @@ const NON_RETRYABLE_AUTH_PATTERNS = [
   /permission denied/i,
 ];
 
+const NON_FAILOVER_TRANSIENT_NETWORK_PATTERNS = [
+  /\bECONNREFUSED\b/i,
+  /\bECONNRESET\b/i,
+  /\bETIMEDOUT\b/i,
+  /\bENOTFOUND\b/i,
+  /\bEAI_AGAIN\b/i,
+  /failed to fetch/i,
+  /network(?:\s+is)?\s+unreachable/i,
+  /socket hang up/i,
+  /upstream_loopback_refused/i,
+  /\[CLI_UPSTREAM_UNREACHABLE\]/,
+];
+
 export interface FailoverTargetResult {
   value: string;
   label: string;
@@ -31,7 +45,11 @@ export interface FailoverTargetResult {
 export function isQuotaOrRateLimitError(message: string): boolean {
   const msg = message.trim();
   if (!msg) return false;
+  if (isContextOverflowErrorMessage(msg)) return false;
   if (NON_RETRYABLE_AUTH_PATTERNS.some((re) => re.test(msg))) {
+    return false;
+  }
+  if (NON_FAILOVER_TRANSIENT_NETWORK_PATTERNS.some((re) => re.test(msg))) {
     return false;
   }
   return QUOTA_ERROR_PATTERNS.some((re) => re.test(msg));

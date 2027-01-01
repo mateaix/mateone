@@ -136,6 +136,7 @@ mod macos_ffi {
     #[link(name = "ApplicationServices", kind = "framework")]
     extern "C" {
         pub fn AXIsProcessTrusted() -> bool;
+        pub fn AXUIElementCreateSystemWide() -> *const c_void;
         pub fn AXUIElementCreateApplication(pid: i32) -> *const c_void;
         pub fn AXUIElementCopyAttributeValue(
             element: *const c_void,
@@ -145,6 +146,11 @@ mod macos_ffi {
         pub fn AXValueGetTypeID() -> usize;
         pub fn AXValueGetValue(value: *const c_void, the_type: u32, value_ptr: *mut c_void)
             -> bool;
+    }
+
+    #[link(name = "Carbon", kind = "framework")]
+    extern "C" {
+        pub fn IsSecureEventInputEnabled() -> u8;
     }
 
     pub fn cf_str(s: &str) -> CfGuard {
@@ -619,6 +625,35 @@ pub fn perform_os_pointer(action: &str, x: f64, y: f64, to_x: f64, to_y: f64) ->
         }
     }
     Ok(json!({ "ok": true, "action": action, "x": x, "y": y }))
+}
+
+pub fn is_secure_keyboard_input_active() -> bool {
+    use macos_ffi::*;
+
+    if unsafe { IsSecureEventInputEnabled() } != 0 {
+        return true;
+    }
+    if !unsafe { AXIsProcessTrusted() } {
+        return false;
+    }
+    let sys = CfGuard(unsafe { AXUIElementCreateSystemWide() });
+    if sys.is_null() {
+        return false;
+    }
+    let focused_key = cf_str("AXFocusedUIElement");
+    let mut focused_ptr: *const c_void = std::ptr::null();
+    let status = unsafe {
+        AXUIElementCopyAttributeValue(sys.as_ptr(), focused_key.as_ptr(), &mut focused_ptr)
+    };
+    if status != K_AX_ERROR_SUCCESS || focused_ptr.is_null() {
+        return false;
+    }
+    let focused = CfGuard(focused_ptr);
+    let role_key = cf_str("AXRole");
+    let subrole_key = cf_str("AXSubrole");
+    let role = ax_read_string(focused.as_ptr(), &role_key).unwrap_or_default();
+    let subrole = ax_read_string(focused.as_ptr(), &subrole_key).unwrap_or_default();
+    role == "AXSecureTextField" || subrole == "AXSecureTextField"
 }
 
 pub fn perform_os_type_text(text: &str) -> Result<(), String> {

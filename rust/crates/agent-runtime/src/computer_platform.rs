@@ -44,9 +44,10 @@ mod imp;
 mod imp;
 
 pub use imp::{
-    bring_os_pid_front, capture_desktop_png, frontmost_os_pid, inspect_window_ax, launch_os_app,
-    list_os_apps, list_os_windows, perform_os_hotkey, perform_os_key_press, perform_os_pointer,
-    perform_os_scroll, perform_os_type_text, set_os_window_frame,
+    bring_os_pid_front, capture_desktop_png, frontmost_os_pid, inspect_window_ax,
+    is_secure_keyboard_input_active, launch_os_app, list_os_apps, list_os_windows,
+    perform_os_hotkey, perform_os_key_press, perform_os_pointer, perform_os_scroll,
+    perform_os_type_text, set_os_window_frame,
 };
 #[cfg(target_os = "macos")]
 pub use imp::check_macos_permissions_fast;

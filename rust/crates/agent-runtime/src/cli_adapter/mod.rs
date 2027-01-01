@@ -210,7 +210,20 @@ pub fn spawn_cli_turn_stream(
                 .flatten()
         };
 
-        let mut cancel_rx = active_turns.register(&turn_id);
+        if let Some(sid) = req.session_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if active_turns.is_session_closed(sid) {
+                let _ = tx
+                    .send(to_sse_event(&CliStreamEvent::Error {
+                        message: "task_closed: This session has been closed.".to_string(),
+                        exit_code: 403,
+                        stderr: String::new(),
+                    }))
+                    .await;
+                return;
+            }
+        }
+
+        let mut cancel_rx = active_turns.register_for_session(&turn_id, req.session_id.as_deref());
 
         run_cli_turn_inner(
             &effective_req,

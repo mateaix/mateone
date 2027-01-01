@@ -67,7 +67,7 @@ import { useInlineSetupCards } from './useInlineSetupCards';
 import { InlineSquadCard } from './InlineSquadCard';
 import { useInlineSquad } from './useInlineSquad';
 import { useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
-import { migrateSessionQueueBucket, useTurnQueue } from './useTurnQueue';
+import { migrateSessionQueueBucket, planQueuedTurnEdit, useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { resolveLiveWorkspaceRoot, useWorkspaceInspector } from './useWorkspaceInspector';
 import { extractProjectWorktreeInfo } from '../projects/projectsStore';
@@ -1819,10 +1819,21 @@ export function WorkspaceIdeView({
           onEdit={(id) => {
             const restored = turnQueue.editQueuedTurn(id);
             if (!restored) return;
-            setDraft(restored.text);
-            setAttachedChips(restored.chips);
-            setQuotedText(restored.quotedText);
-            focusComposerAtEnd(restored.text);
+            const plan = planQueuedTurnEdit({
+              currentDraft: draft,
+              currentChips: attachedChips,
+              currentQuote: quotedText,
+              restored,
+            });
+            if (plan.stashCurrentEntry) {
+              turnQueue.enqueueTurn(plan.stashCurrentEntry);
+              turnQueue.setQueueHeld(true);
+            }
+            setDraft(plan.nextDraft);
+            writeDraftStorage(selectedIdRef.current, plan.nextDraft);
+            setAttachedChips(plan.nextChips);
+            setQuotedText(plan.nextQuote);
+            focusComposerAtEnd(plan.nextDraft);
           }}
           onSteer={turnQueue.steerQueuedTurn}
           onMergeWithNext={turnQueue.mergeQueuedTurnWithNext}

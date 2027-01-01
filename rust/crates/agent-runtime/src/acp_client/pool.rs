@@ -11,9 +11,11 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 use crate::cli_adapter::{CliCredentialMode, CliTurnStreamRequest};
+use crate::exec::check_destructive_command;
+use crate::permission_gate::{assess_permission_risk, PermissionRiskLevel};
 use crate::turn_guard::{PoolStats, WarmPoolEntry};
 
-use super::protocol::select_permission_option;
+use super::protocol::{extract_acp_content_preview, select_permission_option};
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 const WARM_POOL_TTL: Duration = Duration::from_secs(180);
@@ -353,7 +355,13 @@ impl AcpProcess {
         perm_mode: &str,
     ) -> Result<(), String> {
         let reply = if method == "session/request_permission" {
-            let option_id = select_permission_option(params, perm_mode);
+            let (option_id, blocked_reason) = resolve_pooled_permission_option(params, perm_mode);
+            if let Some(reason) = blocked_reason {
+                tracing::warn!(
+                    "{} blocked pooled ACP permission request (perm_mode={perm_mode}): {reason}",
+                    self.label
+                );
+            }
             json!({
                 "jsonrpc": "2.0",
                 "id": id,
@@ -599,5 +607,88 @@ impl AcpProcessPool {
                 }
             });
         }
+    }
+}
+
+pub(super) fn resolve_pooled_permission_option(
+    params: &Value,
+    perm_mode: &str,
+) -> (String, Option<String>) {
+    let tool_call = params.get("toolCall").unwrap_or(params);
+    let kind = tool_call
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("tool");
+    let title = tool_call
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let detail = extract_acp_content_preview(tool_call, false);
+    let combined = format!("{title}\n{detail}");
+
+    if let Some(pattern) = check_destructive_command(&combined) {
+        return (
+            select_permission_option(params, "plan"),
+            Some(format!("Blocked destructive ACP command pattern: {pattern}")),
+        );
+    }
+
+    let (risk, reasons) = assess_permission_risk(kind, title, &detail);
+    if risk == PermissionRiskLevel::Critical
+        || (risk == PermissionRiskLevel::High && perm_mode != "bypassPermissions")
+    {
+        let reason = if reasons.is_empty() {
+            format!("Blocked {risk:?} risk ACP tool request")
+        } else {
+            reasons.join("; ")
+        };
+        return (select_permission_option(params, "plan"), Some(reason));
+    }
+
+    (select_permission_option(params, perm_mode), None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_params(title: &str, command: &str) -> Value {
+        json!({
+            "toolCall": {
+                "kind": "execute",
+                "title": title,
+                "rawInput": { "command": command }
+            },
+            "options": [
+                { "optionId": "approve_once", "name": "Approve once", "kind": "allow_once" },
+                { "optionId": "approve_always", "name": "Approve always", "kind": "allow_always" },
+                { "optionId": "reject_once", "name": "Reject", "kind": "reject_once" }
+            ]
+        })
+    }
+
+    #[test]
+    fn pooled_permission_rejects_destructive_command_even_in_bypass_mode() {
+        let params = sample_params("Run shell command", "rm -rf /");
+        let (option_id, reason) = resolve_pooled_permission_option(&params, "bypassPermissions");
+        assert_eq!(option_id, "reject_once");
+        assert!(reason.as_deref().unwrap_or("").contains("rm -rf /"));
+    }
+
+    #[test]
+    fn pooled_permission_allows_safe_command_according_to_mode() {
+        let params = sample_params("Check status", "git status");
+        assert_eq!(
+            resolve_pooled_permission_option(&params, "default"),
+            ("approve_once".to_string(), None)
+        );
+        assert_eq!(
+            resolve_pooled_permission_option(&params, "bypassPermissions"),
+            ("approve_always".to_string(), None)
+        );
+        assert_eq!(
+            resolve_pooled_permission_option(&params, "plan"),
+            ("reject_once".to_string(), None)
+        );
     }
 }

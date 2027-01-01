@@ -25,9 +25,10 @@ use uuid::Uuid;
 
 pub use crate::computer_platform::AxElementBounds;
 use crate::computer_platform::{
-    bring_os_pid_front, capture_desktop_png, frontmost_os_pid, inspect_window_ax, launch_os_app,
-    list_os_apps, list_os_windows, normalize_key_name, perform_os_hotkey, perform_os_key_press,
-    perform_os_pointer, perform_os_scroll, perform_os_type_text, set_os_window_frame,
+    bring_os_pid_front, capture_desktop_png, frontmost_os_pid, inspect_window_ax,
+    is_secure_keyboard_input_active, launch_os_app, list_os_apps, list_os_windows,
+    normalize_key_name, perform_os_hotkey, perform_os_key_press, perform_os_pointer,
+    perform_os_scroll, perform_os_type_text, set_os_window_frame,
 };
 #[cfg(target_os = "macos")]
 use crate::computer_platform::check_macos_permissions_fast;
@@ -236,6 +237,67 @@ pub fn check_not_host_pid(pid: u32) -> Result<(), String> {
     Ok(())
 }
 
+pub fn parse_and_validate_hotkey_keys(raw: &Value) -> Result<Vec<String>, String> {
+    let raw_parts: Vec<String> = match raw {
+        Value::String(s) => vec![s.clone()],
+        Value::Array(arr) => arr
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for item in raw_parts {
+        if item.len() > 1 && item.contains('+') {
+            for seg in item.split('+') {
+                let clean = seg.trim();
+                if !clean.is_empty() {
+                    parts.push(clean.to_string());
+                }
+            }
+        } else {
+            let clean = item.trim();
+            if !clean.is_empty() {
+                parts.push(clean.to_string());
+            }
+        }
+    }
+
+    let mut modifiers: Vec<String> = Vec::new();
+    let mut primaries: Vec<String> = Vec::new();
+    for part in parts {
+        let norm = normalize_key_name(&part);
+        if matches!(norm.as_str(), "cmd" | "ctrl" | "alt" | "shift" | "fn") {
+            if !modifiers.contains(&norm) {
+                modifiers.push(norm);
+            }
+        } else {
+            primaries.push(part);
+        }
+    }
+
+    if modifiers.is_empty() {
+        return Err(
+            "INVALID_REQUEST: hotkey requires at least one modifier key. No input was sent."
+                .to_string(),
+        );
+    }
+    if primaries.is_empty() {
+        return Err(
+            "INVALID_REQUEST: A shortcut needs one key besides its modifiers. No input was sent."
+                .to_string(),
+        );
+    }
+    if primaries.len() > 1 {
+        return Err(format!(
+            "INVALID_REQUEST: A shortcut presses one key, but this one names {}. Send them as separate shortcuts. No input was sent.",
+            primaries.len()
+        ));
+    }
+    modifiers.push(primaries.remove(0));
+    Ok(modifiers)
+}
+
 fn ensure_safe_keyboard_target(target_pid: Option<u32>) -> Result<(), String> {
     if let Some(pid) = target_pid.filter(|&p| p > 0) {
         check_not_host_pid(pid)?;
@@ -246,6 +308,12 @@ fn ensure_safe_keyboard_target(target_pid: Option<u32>) -> Result<(), String> {
         if is_host_pid(fg) {
             return Err("HOST_WINDOW_REFUSED: MateOne's own window is currently focused; refusing to dispatch keystrokes.".to_string());
         }
+    }
+    if is_secure_keyboard_input_active() {
+        return Err(
+            "PASSWORD_FIELD_REFUSED: Secure password input is currently active; refusing automated keystrokes."
+                .to_string(),
+        );
     }
     Ok(())
 }
@@ -558,8 +626,7 @@ impl ComputerUseManager {
                 self.require_enabled_and_active().await?;
                 let pid = payload.get("pid").and_then(|v| v.as_u64()).map(|p| p as u32);
                 if let Some(p) = pid { check_not_host_pid(p)?; }
-                let keys: Vec<String> = payload.get("keys").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
-                if keys.len() < 2 { return Err("INVALID_REQUEST: hotkey requires at least 2 keys.".to_string()); }
+                let keys = parse_and_validate_hotkey_keys(payload.get("keys").unwrap_or(&Value::Null))?;
                 if let Some(reason) = is_blocked_hotkey(&keys) { return Err(format!("HOTKEY_BLOCKED: {reason}")); }
                 tokio::task::spawn_blocking(move || {
                     ensure_safe_keyboard_target(pid)?;
@@ -721,5 +788,23 @@ mod tests {
         assert!(err2.starts_with("AGENT_PAUSED"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_and_validates_unified_hotkey_formats() {
+        assert_eq!(
+            parse_and_validate_hotkey_keys(&json!("cmd+c")).unwrap(),
+            vec!["cmd", "c"]
+        );
+        assert_eq!(
+            parse_and_validate_hotkey_keys(&json!(["cmd+shift", "s"])).unwrap(),
+            vec!["cmd", "shift", "s"]
+        );
+        let blocked = parse_and_validate_hotkey_keys(&json!("cmd+ctrl+q")).unwrap();
+        assert!(is_blocked_hotkey(&blocked).is_some());
+
+        assert!(parse_and_validate_hotkey_keys(&json!(["cmd", "shift"])).is_err());
+        assert!(parse_and_validate_hotkey_keys(&json!(["cmd", "a", "b"])).is_err());
+        assert!(parse_and_validate_hotkey_keys(&json!(["a"])).is_err());
     }
 }

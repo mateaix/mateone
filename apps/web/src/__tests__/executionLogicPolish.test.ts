@@ -3,6 +3,8 @@ import { parseGroupMessageMeta } from '../features/bots/companionUxStore';
 import {
   clearSessionQueueBucket,
   migrateSessionQueueBucket,
+  normalizeEditedQueuedText,
+  planQueuedTurnEdit,
   readSessionQueueBucket,
   requeueFailedTurn,
   writeSessionQueueBucket,
@@ -111,5 +113,42 @@ describe('executionLogicPolish', () => {
     const capped = requeueFailedTurn(full, mk('retry'));
     expect(capped).toHaveLength(8);
     expect(capped[0].id).toBe('retry');
+  });
+
+  it('normalizes uniform indentation once and stashes existing draft when editing a queued turn', () => {
+    expect(normalizeEditedQueuedText('    - item 1\n      - nested\n    - item 2  ')).toBe(
+      '- item 1\n  - nested\n- item 2',
+    );
+    expect(normalizeEditedQueuedText('plain single line')).toBe('plain single line');
+
+    const restored = {
+      id: 'q_edit',
+      text: '  Queued prompt',
+      chips: [],
+      quotedText: 'q-note',
+      createdAt: 1000,
+    };
+
+    const withDraft = planQueuedTurnEdit({
+      currentDraft: 'In-progress draft',
+      currentChips: [],
+      currentQuote: null,
+      restored,
+    });
+    expect(withDraft.nextDraft).toBe('Queued prompt');
+    expect(withDraft.nextQuote).toBe('q-note');
+    expect(withDraft.stashCurrentEntry).toEqual({
+      text: 'In-progress draft',
+      chips: [],
+      quotedText: null,
+    });
+
+    const emptyComposer = planQueuedTurnEdit({
+      currentDraft: '   ',
+      currentChips: [],
+      currentQuote: null,
+      restored,
+    });
+    expect(emptyComposer.stashCurrentEntry).toBeNull();
   });
 });

@@ -10,6 +10,10 @@ import {
   formatCooldownRemaining,
   getActiveCooldown,
 } from './cooldownTracker';
+import {
+  isContextOverflowErrorMessage,
+  TRIGGER_CONTEXT_COMPACT_EVENT,
+} from './contextCompaction';
 import type { ResolvedRoute, SessionMessage } from './workspaceTypes';
 
 export interface WorkspaceErrorBannerProps {
@@ -34,6 +38,7 @@ export interface WorkspaceErrorBannerProps {
 
 export function WorkspaceErrorBanner({
   errText,
+  isZh = false,
   activeHarness,
   cliHarnesses,
   resolvedCliKind,
@@ -68,6 +73,7 @@ export function WorkspaceErrorBanner({
   const isRateLimited = errText.includes('[CLI_RATE_LIMITED]');
   const isModelUnavailable = errText.includes('[CLI_MODEL_UNAVAILABLE]');
   const isUpstreamUnreachable = errText.includes('[CLI_UPSTREAM_UNREACHABLE]');
+  const isContextOverflow = isContextOverflowErrorMessage(errText);
   const isLoopbackRefused =
     errText.includes('upstream_loopback_refused') ||
     (lower.includes('econnrefused') &&
@@ -333,6 +339,24 @@ export function WorkspaceErrorBanner({
                     <span>{t('errorBanner.switchRetryBtn')}</span>
                   </button>
                 </div>
+              )}
+
+              {isContextOverflow && (
+                <button
+                  type="button"
+                  data-testid="error-compact-context-btn"
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent(TRIGGER_CONTEXT_COMPACT_EVENT));
+                    onClearError();
+                  }}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--mo-send-bg)',
+                    color: 'var(--mo-send-fg)',
+                  }}
+                >
+                  <span>{isZh ? '压缩上下文' : 'Compact context'}</span>
+                </button>
               )}
 
               {onEditPrompt && (

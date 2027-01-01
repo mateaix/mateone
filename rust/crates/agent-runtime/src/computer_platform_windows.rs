@@ -370,3 +370,7 @@ $p = Get-Process -Id ([int]$env:MATEONE_TARGET_PID) -ErrorAction Stop
     )?;
     Ok(())
 }
+
+pub fn is_secure_keyboard_input_active() -> bool {
+    false
+}

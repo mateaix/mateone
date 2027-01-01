@@ -248,3 +248,47 @@ export function clearSessionCompaction(sessionId: string | null | undefined): vo
     );
   }
 }
+
+// Anchored prefix without overlapping quantifiers to stay linear-time on pathological 413 strings.
+const REQUEST_BODY_TOO_LARGE_STATUS_PREFIX_RE = /^(?:HTTP\s+)?413[\s:]+/i;
+const REQUEST_BODY_TOO_LARGE_PHRASE_RE =
+  /^(?:(?:request(?: body| entity)?|payload) too large|the upstream request is too large|(?:failed to buffer the request body:\s*)?length limit exceeded|upstream rejected this request as too large|request text exceeds the local 32 mib request budget)\.?$/i;
+
+const STANDALONE_TOO_LARGE_PHRASES = [
+  'request entity too large',
+  'payload too large',
+  'request body too large',
+  'request_too_large',
+];
+
+const CONTEXT_OVERFLOW_PHRASES = [
+  'context_length_exceeded',
+  'maximum context length',
+  'prompt is too long',
+  'context window exceeded',
+  'too many tokens',
+  'input is too long',
+  'exceeds the context',
+];
+
+export function isRequestBodyTooLargeRejection(raw: string): boolean {
+  const text = raw.trim();
+  if (!text) return false;
+  const status = REQUEST_BODY_TOO_LARGE_STATUS_PREFIX_RE.exec(text);
+  if (status) {
+    const body = text.slice(status[0].length).trim();
+    if (/^request_too_large\b/i.test(body) || REQUEST_BODY_TOO_LARGE_PHRASE_RE.test(body)) {
+      return true;
+    }
+  }
+  const lower = text.toLowerCase();
+  return STANDALONE_TOO_LARGE_PHRASES.some((phrase) => lower.includes(phrase));
+}
+
+export function isContextOverflowErrorMessage(raw: string): boolean {
+  const text = raw.trim();
+  if (!text) return false;
+  if (isRequestBodyTooLargeRejection(text)) return true;
+  const lower = text.toLowerCase();
+  return CONTEXT_OVERFLOW_PHRASES.some((phrase) => lower.includes(phrase));
+}

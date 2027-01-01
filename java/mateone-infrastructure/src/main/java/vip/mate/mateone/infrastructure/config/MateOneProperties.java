@@ -16,6 +16,7 @@ public class MateOneProperties {
     private Billing billing = new Billing();
     private Im im = new Im();
     private Sharing sharing = new Sharing();
+    private Publishing publishing = new Publishing();
 
     public Jwt getJwt() { return jwt; }
     public void setJwt(Jwt jwt) { this.jwt = jwt; }
@@ -39,6 +40,8 @@ public class MateOneProperties {
     public void setIm(Im im) { this.im = im; }
     public Sharing getSharing() { return sharing; }
     public void setSharing(Sharing sharing) { this.sharing = sharing; }
+    public Publishing getPublishing() { return publishing; }
+    public void setPublishing(Publishing publishing) { this.publishing = publishing; }
 
     public static class Jwt {
         private String secret = "mateone-dev-jwt-secret-change-in-production-256bit-key!";
@@ -248,5 +251,21 @@ public class MateOneProperties {
         public void setShareBaseUrl(String shareBaseUrl) { this.shareBaseUrl = shareBaseUrl; }
         public long getDefaultTtlSeconds() { return defaultTtlSeconds; }
         public void setDefaultTtlSeconds(long defaultTtlSeconds) { this.defaultTtlSeconds = defaultTtlSeconds; }
+    }
+
+    public static class Publishing {
+        private String publicBaseUrl = "https://artifacts.mate.vip/p";
+        private String relaySigningSecret = "mateone-dev-relay-signing-secret-change-prod";
+        private long relayTokenTtlSeconds = 3600L;
+        private int maxArtifactBytes = 2_097_152;
+
+        public String getPublicBaseUrl() { return publicBaseUrl; }
+        public void setPublicBaseUrl(String publicBaseUrl) { this.publicBaseUrl = publicBaseUrl; }
+        public String getRelaySigningSecret() { return relaySigningSecret; }
+        public void setRelaySigningSecret(String relaySigningSecret) { this.relaySigningSecret = relaySigningSecret; }
+        public long getRelayTokenTtlSeconds() { return relayTokenTtlSeconds; }
+        public void setRelayTokenTtlSeconds(long relayTokenTtlSeconds) { this.relayTokenTtlSeconds = relayTokenTtlSeconds; }
+        public int getMaxArtifactBytes() { return maxArtifactBytes; }
+        public void setMaxArtifactBytes(int maxArtifactBytes) { this.maxArtifactBytes = maxArtifactBytes; }
     }
 }

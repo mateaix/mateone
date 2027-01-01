@@ -605,4 +605,49 @@ public class MateOneApplicationWiringConfig {
                 policy
         );
     }
+
+    @Bean
+    public vip.mate.mateone.application.publishing.CloudPublishingApplicationService cloudPublishingApplicationService(
+            vip.mate.mateone.domain.publishing.CloudPublishingRepository publishingRepository,
+            DeviceRepository deviceRepository,
+            TenantRepository tenantRepository,
+            ObjectProvider<AuditApplicationService> auditServiceProvider,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider,
+            MateOneProperties properties
+    ) {
+        var pub = properties.getPublishing() != null ? properties.getPublishing() : new MateOneProperties.Publishing();
+        var relayEndpoint = (properties.getRust() != null && properties.getRust().getRelayUrl() != null)
+                ? properties.getRust().getRelayUrl()
+                : "http://127.0.0.1:8083";
+        var policy = new vip.mate.mateone.application.publishing.CloudPublishingApplicationService.PublishingPolicy(
+                pub.getPublicBaseUrl(),
+                relayEndpoint,
+                pub.getRelaySigningSecret(),
+                pub.getRelayTokenTtlSeconds(),
+                pub.getMaxArtifactBytes()
+        );
+        return new vip.mate.mateone.application.publishing.CloudPublishingApplicationService(
+                publishingRepository,
+                deviceRepository,
+                tenantRepository,
+                auditServiceProvider.getIfAvailable(),
+                eventPublisherProvider.getIfAvailable(),
+                policy
+        );
+    }
+
+    @Bean
+    public vip.mate.mateone.application.ops.CloudOpsApplicationService cloudOpsApplicationService(
+            vip.mate.mateone.domain.ops.CloudOpsRepository opsRepository,
+            BillingRepository billingRepository,
+            SaasBillingApplicationService saasBilling,
+            ObjectProvider<AuditApplicationService> auditServiceProvider
+    ) {
+        return new vip.mate.mateone.application.ops.CloudOpsApplicationService(
+                opsRepository,
+                billingRepository,
+                saasBilling,
+                auditServiceProvider.getIfAvailable()
+        );
+    }
 }

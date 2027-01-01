@@ -13,6 +13,7 @@ public class MateOneProperties {
     private Security security = new Security();
     private SaasCloud saasCloud = new SaasCloud();
     private Cloud cloud = new Cloud();
+    private Billing billing = new Billing();
 
     public Jwt getJwt() { return jwt; }
     public void setJwt(Jwt jwt) { this.jwt = jwt; }
@@ -30,6 +31,8 @@ public class MateOneProperties {
     public void setSaasCloud(SaasCloud saasCloud) { this.saasCloud = saasCloud; }
     public Cloud getCloud() { return cloud; }
     public void setCloud(Cloud cloud) { this.cloud = cloud; }
+    public Billing getBilling() { return billing; }
+    public void setBilling(Billing billing) { this.billing = billing; }
 
     public static class Jwt {
         private String secret = "mateone-dev-jwt-secret-change-in-production-256bit-key!";
@@ -206,5 +209,18 @@ public class MateOneProperties {
         public void setOtpTtlSeconds(long otpTtlSeconds) { this.otpTtlSeconds = otpTtlSeconds; }
         public long getOtpCooldownSeconds() { return otpCooldownSeconds; }
         public void setOtpCooldownSeconds(long otpCooldownSeconds) { this.otpCooldownSeconds = otpCooldownSeconds; }
+    }
+
+    public static class Billing {
+        private String webhookSecret = "mateone-dev-billing-webhook-secret-change-prod";
+        private String checkoutBaseUrl = "https://pay.mate.vip/checkout";
+        private long orderTtlSeconds = 1800L;
+
+        public String getWebhookSecret() { return webhookSecret; }
+        public void setWebhookSecret(String webhookSecret) { this.webhookSecret = webhookSecret; }
+        public String getCheckoutBaseUrl() { return checkoutBaseUrl; }
+        public void setCheckoutBaseUrl(String checkoutBaseUrl) { this.checkoutBaseUrl = checkoutBaseUrl; }
+        public long getOrderTtlSeconds() { return orderTtlSeconds; }
+        public void setOrderTtlSeconds(long orderTtlSeconds) { this.orderTtlSeconds = orderTtlSeconds; }
     }
 }

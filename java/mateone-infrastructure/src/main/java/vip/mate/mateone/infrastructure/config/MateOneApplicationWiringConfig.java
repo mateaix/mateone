@@ -517,4 +517,44 @@ public class MateOneApplicationWiringConfig {
     ) {
         return new WorkflowApplicationService(workflowRepository, codec);
     }
+
+    @Bean
+    public vip.mate.mateone.application.notification.NotificationApplicationService notificationApplicationService(
+            vip.mate.mateone.domain.notification.NotificationRepository notificationRepository,
+            ObjectProvider<vip.mate.mateone.application.port.PushNotificationPort> pushPortProvider,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider
+    ) {
+        return new vip.mate.mateone.application.notification.NotificationApplicationService(
+                notificationRepository,
+                pushPortProvider.getIfAvailable(),
+                eventPublisherProvider.getIfAvailable()
+        );
+    }
+
+    @Bean
+    public vip.mate.mateone.application.billing.BillingCommerceApplicationService billingCommerceApplicationService(
+            vip.mate.mateone.domain.billing.BillingCommerceRepository commerceRepository,
+            BillingRepository billingRepository,
+            DailyModelUsageRepository usageRepository,
+            SaasBillingApplicationService saasBilling,
+            ObjectProvider<vip.mate.mateone.application.notification.NotificationApplicationService> notificationServiceProvider,
+            ObjectProvider<AuditApplicationService> auditServiceProvider,
+            MateOneProperties properties
+    ) {
+        var b = properties.getBilling() != null ? properties.getBilling() : new MateOneProperties.Billing();
+        var policy = new vip.mate.mateone.application.billing.BillingCommerceApplicationService.BillingCommercePolicy(
+                b.getWebhookSecret(),
+                b.getCheckoutBaseUrl(),
+                b.getOrderTtlSeconds()
+        );
+        return new vip.mate.mateone.application.billing.BillingCommerceApplicationService(
+                commerceRepository,
+                billingRepository,
+                usageRepository,
+                saasBilling,
+                notificationServiceProvider.getIfAvailable(),
+                auditServiceProvider.getIfAvailable(),
+                policy
+        );
+    }
 }

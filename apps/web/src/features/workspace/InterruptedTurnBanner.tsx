@@ -11,15 +11,20 @@ export function InterruptedTurnBanner({
   sessionId,
   streaming,
   hasMessages,
+  persistedInterrupted = false,
+  interruptedMessageId = null,
   onContinue,
 }: {
   sessionId: string | null;
   streaming: boolean;
   hasMessages: boolean;
+  persistedInterrupted?: boolean;
+  interruptedMessageId?: string | null;
   onContinue: () => void;
 }) {
   const { t } = useI18n();
   const [interrupted, setInterrupted] = useState(() => isSessionInterrupted(sessionId));
+  const [dismissedMsgId, setDismissedMsgId] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => setInterrupted(isSessionInterrupted(sessionId));
@@ -28,9 +33,24 @@ export function InterruptedTurnBanner({
     return () => window.removeEventListener(INTERRUPTED_SESSIONS_EVENT, sync);
   }, [sessionId]);
 
-  if (streaming || !interrupted || !hasMessages || !sessionId) {
+  useEffect(() => {
+    setDismissedMsgId(null);
+  }, [sessionId]);
+
+  const showPersisted =
+    persistedInterrupted &&
+    (!interruptedMessageId || dismissedMsgId !== interruptedMessageId);
+
+  if (streaming || (!interrupted && !showPersisted) || !hasMessages || !sessionId) {
     return null;
   }
+
+  const dismissBanner = () => {
+    clearSessionInterrupted(sessionId);
+    if (interruptedMessageId) {
+      setDismissedMsgId(interruptedMessageId);
+    }
+  };
 
   return (
     <div
@@ -51,7 +71,7 @@ export function InterruptedTurnBanner({
           type="button"
           data-testid="interrupted-continue-btn"
           onClick={() => {
-            clearSessionInterrupted(sessionId);
+            dismissBanner();
             onContinue();
           }}
           className="mo-send-btn inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium"
@@ -61,7 +81,7 @@ export function InterruptedTurnBanner({
         </button>
         <button
           type="button"
-          onClick={() => clearSessionInterrupted(sessionId)}
+          onClick={dismissBanner}
           aria-label="Dismiss"
           className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
           style={{ color: 'var(--mo-fg-muted)' }}

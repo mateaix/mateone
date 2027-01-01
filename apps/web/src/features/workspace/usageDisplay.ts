@@ -14,6 +14,8 @@ export interface UsageBadgeDetails {
   companionName?: string;
   processNotes?: string[];
   stopped?: boolean;
+  interrupted?: boolean;
+  externalSessionId?: string;
 }
 
 const CLI_LABEL_MAP: Record<string, string> = {

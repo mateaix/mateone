@@ -578,6 +578,8 @@ export function parseUsageBadge(usageJson: string | null): {
   companionName?: string;
   processNotes?: string[];
   stopped?: boolean;
+  interrupted?: boolean;
+  externalSessionId?: string;
 } | null {
   if (!usageJson) return null;
   try {
@@ -596,6 +598,8 @@ export function parseUsageBadge(usageJson: string | null): {
       companionName?: string;
       processNotes?: unknown;
       stopped?: boolean;
+      interrupted?: boolean;
+      externalSessionId?: string;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
     const model =
@@ -634,6 +638,11 @@ export function parseUsageBadge(usageJson: string | null): {
         return notes.length > 0 ? notes : undefined;
       })(),
       stopped: parsed.stopped === true ? true : undefined,
+      interrupted: parsed.interrupted === true ? true : undefined,
+      externalSessionId:
+        typeof parsed.externalSessionId === 'string' && parsed.externalSessionId.trim()
+          ? parsed.externalSessionId.trim()
+          : undefined,
     };
   } catch {
     return null;

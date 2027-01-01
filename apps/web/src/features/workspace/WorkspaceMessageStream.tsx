@@ -1429,6 +1429,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               sessionId={selectedId}
               streaming={streaming}
               hasMessages={persistedMessages.length > 0}
+              persistedInterrupted={Boolean(
+                lastMsg?.role === 'assistant' && parseUsageBadge(lastMsg.usageJson)?.interrupted,
+              )}
+              interruptedMessageId={lastMsg?.id ?? null}
               onContinue={onContinueInterrupted}
             />
           )}

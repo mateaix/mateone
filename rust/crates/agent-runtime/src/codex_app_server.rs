@@ -1175,6 +1175,13 @@ pub async fn run_codex_app_server_turn(
         }
     }
     track.external_session_id = Some(thread_id.clone());
+    let _ = tx
+        .send(to_sse_event(&CliStreamEvent::Status {
+            stage: "session_bound".to_string(),
+            message: "Session thread attached".to_string(),
+            detail: Some(thread_id.clone()),
+        }))
+        .await;
 
     let interactive_perms = req.interactive_permissions.unwrap_or(true);
     let approval_policy = if interactive_perms && !matches!(perm, "plan" | "bypassPermissions") {
@@ -1703,7 +1710,7 @@ pub async fn run_codex_app_server_turn(
             output_tokens,
             resolved_model,
             duration_ms,
-            exit_code: 0,
+            exit_code: if clean_finish { 0 } else { 130 },
         }))
         .await;
     CodexRunOutcome::Finished

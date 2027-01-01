@@ -71,7 +71,7 @@ import { TurnPermissionCard } from './TurnPermissionCard';
 import { useInlineSetupCards } from './useInlineSetupCards';
 import { InlineSquadCard } from './InlineSquadCard';
 import { useInlineSquad } from './useInlineSquad';
-import { useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
+import { markSessionInterrupted, useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
 import { migrateSessionQueueBucket, planQueuedTurnEdit, useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { resolveLiveWorkspaceRoot, useWorkspaceInspector } from './useWorkspaceInspector';
@@ -98,8 +98,12 @@ import {
   CLI_HARNESSES_CACHE_KEY,
   claimTurnForAutoResume,
   clearInFlightTurn,
+  dismissResumableTurn,
+  isTransientStreamDisconnectError,
+  listResumableInFlightTurns,
   recordInFlightTurn,
   scheduleIdleTask,
+  updateInFlightTurnCheckpoint,
 } from './inFlightTurnJournal';
 import {
   buildGoalInactiveNote,
@@ -218,6 +222,28 @@ export function WorkspaceIdeView({
   });
   const [modelsBootReady, setModelsBootReady] = useState(false);
   const [autoResumeNotice, setAutoResumeNotice] = useState<string | null>(null);
+  const [resumableBannerTick, setResumableBannerTick] = useState(0);
+  const isAppUnloadingRef = useRef(false);
+  const userStoppedSessionsRef = useRef<Set<string>>(new Set());
+  const activeTurnMetaRef = useRef<Map<string, { prompt: string; sessionTitle?: string }>>(new Map());
+
+  useEffect(() => {
+    const onUnload = () => {
+      isAppUnloadingRef.current = true;
+      for (const [sid, meta] of activeTurnMetaRef.current.entries()) {
+        updateInFlightTurnCheckpoint(sid, {
+          sessionTitle: meta.sessionTitle,
+          interruptedReason: 'app_restart',
+        });
+      }
+    };
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
+    };
+  }, []);
   const tier2LoadedRef = useRef(false);
   const workspaceTreeLoadedForRef = useRef<string | null>(null);
   const [hiddenModelMap, setHiddenModelMap] = useState<Record<string, boolean>>(() =>
@@ -378,7 +404,16 @@ export function WorkspaceIdeView({
     triggerActiveRef,
     onToggleInspector: () => setInspectorOpen((v) => !v),
     onCloseInspector: () => setInspectorOpen(false),
-    onStopStream: () => { sessionGoal.onUserStop(); stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid)); arenaAbortRef.current?.abort(); },
+    onStopStream: () => {
+      if (selectedId) {
+        userStoppedSessionsRef.current.add(selectedId);
+        clearInFlightTurn(selectedId);
+        setResumableBannerTick((n) => n + 1);
+      }
+      sessionGoal.onUserStop();
+      stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid));
+      arenaAbortRef.current?.abort();
+    },
   });
 
   // Right Inspector state
@@ -694,8 +729,19 @@ export function WorkspaceIdeView({
     }
     const claimed = claimTurnForAutoResume(selectedId, detail.messages);
     if (!claimed) return;
-    const prior = detail.messages.slice(0, -1);
-    setAutoResumeNotice(`检测到上次异常中断，已自动续接任务执行（第 ${claimed.attempt} 次恢复）`);
+    if (claimed.externalSessionId) {
+      const targetSel = claimed.modelSelection || modelSelection;
+      const route = resolveRouteForSelection(targetSel);
+      if (route.route === 'cli' && route.cliHarnessKind) {
+        const effCred = resolveEffectiveCliCredentialMode(route.cliHarnessKind);
+        externalCliSessionRef.current[`${selectedId}::${route.cliHarnessKind}::${effCred}`] =
+          claimed.externalSessionId;
+      }
+    }
+    const prior =
+      claimed.mode === 'continue_interrupted' ? detail.messages : detail.messages.slice(0, -1);
+    setAutoResumeNotice(`检测到上次中断未完成，已自动续接任务执行（第 ${claimed.attempt} 次恢复）`);
+    setResumableBannerTick((n) => n + 1);
     const clearTmr = window.setTimeout(() => setAutoResumeNotice(null), 6000);
     void sendStreamRef.current?.(claimed.prompt, [], {
       skipUserPersistence: true,
@@ -961,6 +1007,7 @@ export function WorkspaceIdeView({
     selectedId,
     activeHarness,
     workspaceRoot,
+    streaming,
     onEnsureSessionSelected: (sid, created) => {
       selectedIdRef.current = sid;
       skipNextDetailLoadRef.current = true;
@@ -1087,6 +1134,7 @@ export function WorkspaceIdeView({
     );
     let activeTargetSessionId = effectiveSelectedId;
     let turnCompleted = false;
+    let turnInterrupted = false;
     let turnFailed = false;
     let turnErrorMsg: string | undefined;
     let turnSawToolUse = false;
@@ -1283,13 +1331,24 @@ export function WorkspaceIdeView({
         if (savedUpfront) effectiveSkipUserPersistence = true;
       }
       if (targetSessionId) {
+        userStoppedSessionsRef.current.delete(targetSessionId);
+        const lastKnownMessageId = priorMessages[priorMessages.length - 1]?.id ?? null;
+        const activeTitle =
+          detail?.session.session.id === targetSessionId ? detail.session.session.title : undefined;
+        activeTurnMetaRef.current.set(targetSessionId, {
+          prompt: composedPrompt || rawUserText,
+          sessionTitle: activeTitle,
+        });
         recordInFlightTurn({
           sessionId: targetSessionId,
+          sessionTitle: activeTitle,
           prompt: composedPrompt || rawUserText,
           modelSelection: activeSelection,
           harnessKind: overrides.cliHarnessKind ?? activeHarness,
           workspaceRoot: effectiveCwd,
+          lastKnownMessageId,
         });
+        setResumableBannerTick((n) => n + 1);
       }
       const guardActiveView = <T,>(fn: (ev: T) => void) => (ev: T) => { if (selectedIdRef.current === targetSessionId) fn(ev); };
 
@@ -1312,7 +1371,7 @@ export function WorkspaceIdeView({
             : undefined;
       if (activeCliKind) {
         try {
-          await executeCliTurnAndPersist({
+          const cliRes = await executeCliTurnAndPersist({
             targetSessionId, cliKind: activeCliKind, composedPrompt,
             executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined,
             systemPrompt: cliSystemPrompt,
@@ -1334,8 +1393,21 @@ export function WorkspaceIdeView({
             onUsageUpdate: guardActiveView(eng.setLiveUsage),
             onTurnChangeSet: guardActiveView(eng.handleTurnChangeSet),
             onDelta: handle.appendDelta,
+            onExternalSessionBound: (extId) => {
+              updateInFlightTurnCheckpoint(targetSessionId, { externalSessionId: extId });
+            },
+            isAppUnloading: () => isAppUnloadingRef.current,
             flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail: applyTurnDetail, resetStreamingState: handle.finish, onSessionsMutated,
           });
+          if (cliRes?.interrupted) {
+            turnInterrupted = true;
+            updateInFlightTurnCheckpoint(targetSessionId, {
+              externalSessionId: cliRes.externalSessionId ?? undefined,
+              partialProgressSummary: cliRes.partialSummary,
+              interruptedReason: isAppUnloadingRef.current ? 'app_restart' : 'stream_interrupted',
+            });
+            return false;
+          }
           turnCompleted = true;
           return true;
         } catch (cliErr) {
@@ -1360,9 +1432,17 @@ export function WorkspaceIdeView({
           permissionMode: effectivePermissionMode, workspaceRoot: effectiveCwd, userIntent: effectiveUserIntent, onRequestToolApproval,
           signal: handle.abortController.signal, cliThinkingRef: handle.cliThinkingRef,
           onThinking: handle.appendThinking, onToolCall: onTurnToolCall, onToolResult: handle.completeTool, onDelta: handle.appendDelta,
+          onInterrupted: () => {
+            turnInterrupted = true;
+            updateInFlightTurnCheckpoint(targetSessionId, {
+              interruptedReason: isAppUnloadingRef.current ? 'app_restart' : 'stream_interrupted',
+            });
+          },
+          isAppUnloading: () => isAppUnloadingRef.current,
           flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail: applyTurnDetail, resetStreamingState: handle.finish, onSessionsMutated,
         });
         if (handled) {
+          if (turnInterrupted) return false;
           turnCompleted = true;
           return true;
         }
@@ -1441,8 +1521,32 @@ export function WorkspaceIdeView({
         void fetchSessionDetail(activeTargetSessionId).then(applySessionDetail).catch(() => {});
       }
     } finally {
+      if (activeTargetSessionId) {
+        activeTurnMetaRef.current.delete(activeTargetSessionId);
+      }
       if (!didAutoFailover) {
-        clearInFlightTurn(activeTargetSessionId);
+        const wasUserStopped = Boolean(
+          activeTargetSessionId && userStoppedSessionsRef.current.has(activeTargetSessionId),
+        );
+        const shouldPreserveForRecovery =
+          !wasUserStopped &&
+          Boolean(activeTargetSessionId) &&
+          (isAppUnloadingRef.current ||
+            turnInterrupted ||
+            (turnFailed && isTransientStreamDisconnectError(turnErrorMsg)));
+        if (shouldPreserveForRecovery && activeTargetSessionId) {
+          updateInFlightTurnCheckpoint(activeTargetSessionId, {
+            interruptedReason: isAppUnloadingRef.current ? 'app_restart' : 'stream_interrupted',
+          });
+          markSessionInterrupted(activeTargetSessionId);
+          setResumableBannerTick((n) => n + 1);
+        } else {
+          if (activeTargetSessionId) {
+            userStoppedSessionsRef.current.delete(activeTargetSessionId);
+          }
+          clearInFlightTurn(activeTargetSessionId);
+          setResumableBannerTick((n) => n + 1);
+        }
         setAutoResumeNotice(null);
         if (turnCompleted && !turnFailed && options?.failoverAttempted) setSessionError(activeTargetSessionId, null);
         handle.finish();
@@ -1817,6 +1921,11 @@ export function WorkspaceIdeView({
       onWorkspaceRootChange={setWorkspaceRoot}
       streaming={streaming}
       onStopStream={() => {
+        if (selectedId) {
+          userStoppedSessionsRef.current.add(selectedId);
+          clearInFlightTurn(selectedId);
+          setResumableBannerTick((n) => n + 1);
+        }
         sessionGoal.onUserStop();
         stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid));
         arenaAbortRef.current?.abort();
@@ -2021,6 +2130,48 @@ export function WorkspaceIdeView({
             </div>
           </div>
         )}
+
+        {(() => {
+          void resumableBannerTick;
+          const otherResumable = listResumableInFlightTurns().filter(
+            (r) => r.sessionId !== selectedId,
+          );
+          if (otherResumable.length === 0) return null;
+          const first = otherResumable[0];
+          const label = first.sessionTitle?.trim() || first.prompt.slice(0, 48);
+          return (
+            <div
+              data-testid="other-resumable-turns-banner"
+              className="mx-auto mb-2 mt-2 flex w-full max-w-3xl shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs"
+              style={{ color: 'var(--mo-fg-primary)' }}
+            >
+              <span className="min-w-0 truncate">
+                {otherResumable.length > 1
+                  ? `检测到 ${otherResumable.length} 个未完成任务待继续：${label}`
+                  : `检测到 1 个未完成任务待继续：${label}`}
+              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => selectSession(first.sessionId)}
+                  className="mo-hover cursor-pointer rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium"
+                >
+                  切换并继续
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissResumableTurn(first.sessionId);
+                    setResumableBannerTick((n) => n + 1);
+                  }}
+                  className="cursor-pointer text-[11px] opacity-75 hover:opacity-100"
+                >
+                  忽略
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {paneMode === 'welcome' ? (
           <WorkspaceWelcomeHero

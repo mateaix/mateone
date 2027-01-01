@@ -36,6 +36,7 @@ export interface UseSessionGoalParams {
   selectedId: string | null;
   activeHarness: string;
   workspaceRoot: string;
+  streaming?: boolean;
   onEnsureSessionSelected: (sessionId: string, created?: SessionView) => void;
   onDispatchGoalTurn: (prompt: string, sessionId: string, systemDirective: string) => void;
 }
@@ -44,6 +45,7 @@ export function useSessionGoal({
   selectedId,
   activeHarness,
   workspaceRoot,
+  streaming = false,
   onEnsureSessionSelected,
   onDispatchGoalTurn,
 }: UseSessionGoalParams) {
@@ -63,6 +65,9 @@ export function useSessionGoal({
   const waitingTimerRef = useRef<number | null>(null);
   const dispatchRef = useRef(onDispatchGoalTurn);
   dispatchRef.current = onDispatchGoalTurn;
+  const streamingRef = useRef(streaming);
+  streamingRef.current = streaming;
+  const bootResumedGoalIdsRef = useRef<Set<string>>(new Set());
 
   const cancelContinuationTimer = useCallback(() => {
     if (continuationTimerRef.current != null) {
@@ -225,6 +230,17 @@ export function useSessionGoal({
       .then((found) => {
         if (loadSeqRef.current !== seq) return;
         setGoal(found);
+        if (
+          found &&
+          found.status === 'active' &&
+          found.waitingSince == null &&
+          (found.maxTurns == null || found.turnsUsed < found.maxTurns) &&
+          !streamingRef.current &&
+          !bootResumedGoalIdsRef.current.has(found.id)
+        ) {
+          bootResumedGoalIdsRef.current.add(found.id);
+          scheduleContinuation(found, 1500);
+        }
       })
       .catch(() => {
         if (loadSeqRef.current !== seq) return;

@@ -511,6 +511,13 @@ pub async fn run_acp_turn(
         external_session_id: Some(session_id.clone()),
         ..Default::default()
     };
+    let _ = tx
+        .send(to_sse_event(&CliStreamEvent::Status {
+            stage: "session_bound".to_string(),
+            message: "Session attached".to_string(),
+            detail: Some(session_id.clone()),
+        }))
+        .await;
     let mut accumulated_text = String::new();
     let mut cancelled = false;
     let mut clean_finish = false;
@@ -989,7 +996,7 @@ pub async fn run_acp_turn(
             output_tokens,
             resolved_model,
             duration_ms,
-            exit_code: 0,
+            exit_code: if clean_finish { 0 } else { 130 },
         }))
         .await;
     AcpRunOutcome::Finished

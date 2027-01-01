@@ -1073,6 +1073,7 @@ export interface LocalCliTurnSummary {
   resolvedModel?: string | null;
   durationMs: number;
   exitCode: number;
+  interrupted?: boolean;
 }
 
 const prewarmCooldownByKey = new Map<string, number>();
@@ -1271,6 +1272,7 @@ export async function streamLocalCliTurn(
           accumulated += payload.delta;
           callbacks.onDelta?.(payload.delta);
         } else if (evType === 'done') {
+          const exitCode = Number(payload.exit_code ?? 0);
           summary = {
             turnId: String(payload.turn_id ?? ''),
             harness: String(payload.harness ?? params.harnessKind),
@@ -1289,7 +1291,8 @@ export async function streamLocalCliTurn(
                   ? payload.resolvedModel.trim()
                   : null,
             durationMs: Number(payload.duration_ms ?? 0),
-            exitCode: Number(payload.exit_code ?? 0),
+            exitCode,
+            interrupted: exitCode !== 0 || payload.interrupted === true,
           };
         } else if (evType === 'error') {
           throw new Error(String(payload.message ?? 'Local CLI execution failed'));
@@ -1305,14 +1308,15 @@ export async function streamLocalCliTurn(
 
   return (
     summary ?? {
-      turnId: 'clit_local',
+      turnId: 'clit_interrupted',
       harness: params.harnessKind,
       finalText: accumulated,
       externalSessionId: null,
       inputTokens: Math.max(1, Math.round(params.prompt.length / 4)),
       outputTokens: Math.max(1, Math.round(accumulated.length / 4)),
       durationMs: 0,
-      exitCode: 0,
+      exitCode: -1,
+      interrupted: true,
     }
   );
 }
@@ -1343,7 +1347,13 @@ export async function streamLocalModelChat(params: {
   signal?: AbortSignal;
   onThinking?: (delta: string) => void;
   onDelta?: (delta: string) => void;
-}): Promise<{ content: string; inputTokens: number; outputTokens: number; engine: string }> {
+}): Promise<{
+  content: string;
+  inputTokens: number;
+  outputTokens: number;
+  engine: string;
+  interrupted?: boolean;
+}> {
   const cfg = getConnectionConfig();
   const normalizedEffort =
     params.reasoningEffort && params.reasoningEffort !== 'auto'
@@ -1412,6 +1422,7 @@ export async function streamLocalModelChat(params: {
   let content = '';
   let inputTokens = 0;
   let outputTokens = 0;
+  let sawTerminal = false;
 
   const processFrame = (frame: string) => {
     let currentEvent = 'message';
@@ -1422,13 +1433,18 @@ export async function streamLocalModelChat(params: {
       }
       if (!line.startsWith('data:')) continue;
       const raw = line.slice(5).trim();
-      if (!raw || raw === '[DONE]') continue;
+      if (!raw) continue;
+      if (raw === '[DONE]') {
+        sawTerminal = true;
+        continue;
+      }
       let parsed: {
         error?: { message?: string; type?: string } | string;
         message?: string;
         choices?: Array<{
           delta?: { content?: string; reasoning?: string; reasoning_content?: string };
           message?: { content?: string };
+          finish_reason?: string | null;
         }>;
         usage?: { prompt_tokens?: number; completion_tokens?: number };
       };
@@ -1437,6 +1453,9 @@ export async function streamLocalModelChat(params: {
       } catch {
         // skip malformed SSE JSON chunk
         continue;
+      }
+      if (parsed.choices?.[0]?.finish_reason != null) {
+        sawTerminal = true;
       }
       if (parsed.error || currentEvent === 'error') {
         const errMsg =
@@ -1485,6 +1504,7 @@ export async function streamLocalModelChat(params: {
     inputTokens: inputTokens || Math.max(1, Math.round(params.messages.map((m) => m.content).join('').length / 4)),
     outputTokens: outputTokens || Math.max(1, Math.round(content.length / 4)),
     engine: 'rust-llm-bridge/local',
+    interrupted: !sawTerminal,
   };
 }
 

@@ -36,6 +36,7 @@ import {
   parseAttachedImagesFromPrompt,
   stripImageDataUrlsForCli,
 } from './composerImages';
+import { extractLatestExternalSessionId } from './inFlightTurnJournal';
 import { getSessionCompaction } from './contextCompaction';
 import { resolveContextLimit } from './sessionTelemetry';
 import { createTurnNarrationTracker } from './turnProcessNotes';
@@ -777,12 +778,18 @@ export async function executeCliTurnAndPersist(params: {
   onUsageUpdate?: (ev: { inputTokens: number; outputTokens: number }) => void;
   onTurnChangeSet?: (ev: TurnChangeSetItem) => void;
   onDelta: (delta: string) => void;
+  onExternalSessionBound?: (externalSessionId: string) => void;
+  isAppUnloading?: () => boolean;
   flushPendingStream: () => void;
   fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
   applySessionDetail: (d: SessionDetailView) => void;
   resetStreamingState: () => void;
   onSessionsMutated?: () => void;
-}): Promise<void> {
+}): Promise<{
+  interrupted?: boolean;
+  externalSessionId?: string | null;
+  partialSummary?: string;
+}> {
   const {
     targetSessionId,
     cliKind,
@@ -814,6 +821,8 @@ export async function executeCliTurnAndPersist(params: {
     onUsageUpdate,
     onTurnChangeSet,
     onDelta,
+    onExternalSessionBound,
+    isAppUnloading,
     flushPendingStream,
     fetchSessionDetail,
     applySessionDetail,
@@ -823,7 +832,14 @@ export async function executeCliTurnAndPersist(params: {
 
   const routeScope = magpieBridge ? `magpie:${magpieBridge.baseUrl}` : effCredentialMode;
   const resumeKey = `${targetSessionId}::${cliKind}::${routeScope}`;
-  const existingResumeId = externalCliSessionRef.current[resumeKey] ?? null;
+  let existingResumeId = externalCliSessionRef.current[resumeKey] ?? null;
+  if (!existingResumeId) {
+    const persistedExtId = extractLatestExternalSessionId(priorMessages);
+    if (persistedExtId) {
+      existingResumeId = persistedExtId;
+      externalCliSessionRef.current[resumeKey] = persistedExtId;
+    }
+  }
   const execBody = executionPromptOverride ?? composedPrompt;
   const cliPrompt = stripImageDataUrlsForCli(
     existingResumeId
@@ -889,7 +905,14 @@ export async function executeCliTurnAndPersist(params: {
         onStart: (meta) => {
           activeCliTurnIdRef.current = meta.turnId;
         },
-        onStatus,
+        onStatus: (ev) => {
+          if (ev.stage === 'session_bound' && ev.detail?.trim()) {
+            const boundId = ev.detail.trim();
+            externalCliSessionRef.current[resumeKey] = boundId;
+            onExternalSessionBound?.(boundId);
+          }
+          onStatus?.(ev);
+        },
         onThinking,
         onToolCall: (ev) => {
           const entry: PersistedToolCallItem = {
@@ -969,6 +992,8 @@ export async function executeCliTurnAndPersist(params: {
         Boolean(changeSetRef.current?.files?.length);
       if (hasPartial) {
         const partialDelivery = narrationTracker.resolveFinalDelivery(streamedText);
+        const unloading = Boolean(isAppUnloading?.());
+        const savedExtId = externalCliSessionRef.current[resumeKey] ?? null;
         await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
           body: JSON.stringify({
@@ -992,8 +1017,9 @@ export async function executeCliTurnAndPersist(params: {
               ...(partialDelivery.processNotes.length > 0
                 ? { processNotes: partialDelivery.processNotes }
                 : {}),
+              ...(savedExtId ? { externalSessionId: savedExtId } : {}),
               live: true,
-              stopped: true,
+              ...(unloading ? { interrupted: true } : { stopped: true }),
               changeSet: changeSetRef.current,
             }),
           }),
@@ -1002,7 +1028,11 @@ export async function executeCliTurnAndPersist(params: {
         applySessionDetail(freshDetail);
         resetStreamingState();
         onSessionsMutated?.();
-        return;
+        return {
+          interrupted: unloading,
+          externalSessionId: savedExtId,
+          partialSummary: partialDelivery.finalContent.slice(0, 480) || undefined,
+        };
       }
     }
     throw err;
@@ -1015,6 +1045,68 @@ export async function executeCliTurnAndPersist(params: {
   }
   await userPersistPromise;
   const hasChangeSet = Boolean(changeSetRef.current?.files?.length);
+  const resolvedExtId =
+    cliSummary.externalSessionId ?? externalCliSessionRef.current[resumeKey] ?? null;
+
+  if (cliSummary.interrupted) {
+    const partialText = cliSummary.finalText || streamedText;
+    const hasPartial =
+      Boolean(partialText.trim()) ||
+      Boolean(cliThinkingRef.current.trim()) ||
+      capturedTools.length > 0 ||
+      hasChangeSet;
+    if (hasPartial) {
+      const partialDelivery = narrationTracker.resolveFinalDelivery(partialText);
+      await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'assistant',
+          harnessKind: cliKind,
+          senderName: companionMeta?.name ?? cliKind,
+          contentText: mergeThinkingIntoContent(
+            cliThinkingRef.current,
+            partialDelivery.finalContent,
+          ),
+          toolCallsJson: capturedTools.length > 0 ? JSON.stringify(capturedTools) : undefined,
+          usageJson: JSON.stringify({
+            turnId: cliSummary.turnId,
+            inputTokens: cliSummary.inputTokens,
+            outputTokens: cliSummary.outputTokens,
+            engine: magpieBridge
+              ? `local-cli/${cliKind}+magpie`
+              : `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
+            model:
+              cliSummary.resolvedModel ||
+              modelOverride ||
+              (effCredentialMode === 'bridge' && !magpieBridge
+                ? 'Bridge'
+                : pref?.defaultModel || undefined),
+            ...(reasoningEffort && reasoningEffort !== 'auto' ? { reasoningEffort } : {}),
+            supplier: magpieBridge?.supplier,
+            companionName: companionMeta?.name,
+            companionHarness: companionMeta?.harness,
+            ...(partialDelivery.processNotes.length > 0
+              ? { processNotes: partialDelivery.processNotes }
+              : {}),
+            ...(resolvedExtId ? { externalSessionId: resolvedExtId } : {}),
+            live: true,
+            interrupted: true,
+            changeSet: changeSetRef.current,
+          }),
+        }),
+      }).catch(() => null);
+      const freshDetail = await fetchSessionDetail(targetSessionId);
+      applySessionDetail(freshDetail);
+      resetStreamingState();
+      onSessionsMutated?.();
+    }
+    return {
+      interrupted: true,
+      externalSessionId: resolvedExtId,
+      partialSummary: partialText.slice(0, 480) || undefined,
+    };
+  }
+
   if (!cliSummary.finalText?.trim() && capturedTools.length === 0 && !hasChangeSet) {
     throw new Error(
       `${cliKind} completed without returning any text output. Check CLI login or model configuration.`,
@@ -1069,6 +1161,7 @@ export async function executeCliTurnAndPersist(params: {
   applySessionDetail(freshDetail);
   resetStreamingState();
   onSessionsMutated?.();
+  return { interrupted: false, externalSessionId: resolvedExtId };
 }
 
 export async function executeCloudTurnAndPersist(params: {
@@ -1422,6 +1515,8 @@ export async function executeLocalModelTurnAndPersist(params: {
   onToolCall?: (ev: CliToolCallEvent) => void;
   onToolResult?: (ev: CliToolResultEvent) => void;
   onDelta: (delta: string) => void;
+  onInterrupted?: () => void;
+  isAppUnloading?: () => boolean;
   flushPendingStream: () => void;
   fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
   applySessionDetail: (d: SessionDetailView) => void;
@@ -1454,6 +1549,7 @@ export async function executeLocalModelTurnAndPersist(params: {
       outputTokens: number;
       engine: string;
       toolCalls?: PersistedToolCallItem[];
+      interrupted?: boolean;
     } | null = null;
     const toolBundle = await fetchActiveLocalAutomationTools(params.signal);
     if (toolBundle && toolBundle.tools.length > 0) {
@@ -1552,12 +1648,16 @@ export async function executeLocalModelTurnAndPersist(params: {
         companionName: params.companionMeta?.name,
         companionHarness: params.companionMeta?.harness,
         live: true,
+        ...(localRes.interrupted ? { interrupted: true } : {}),
       }),
       fetchSessionDetail: params.fetchSessionDetail,
       applySessionDetail: params.applySessionDetail,
       resetStreamingState: params.resetStreamingState,
       onSessionsMutated: params.onSessionsMutated,
     });
+    if (localRes.interrupted) {
+      params.onInterrupted?.();
+    }
     return true;
   } catch (localErr) {
     const isAborted = (localErr as Error)?.name === 'AbortError' || params.signal.aborted;
@@ -1572,6 +1672,7 @@ export async function executeLocalModelTurnAndPersist(params: {
         const parsedMagpie = params.localModelMeta
           ? parseMagpieModelDisplay(params.localModelMeta)
           : null;
+        const unloading = Boolean(params.isAppUnloading?.());
         await persistUserAndAssistantTurn({
           targetSessionId: params.targetSessionId,
           harnessKind: params.activeHarness,
@@ -1588,13 +1689,16 @@ export async function executeLocalModelTurnAndPersist(params: {
             companionName: params.companionMeta?.name,
             companionHarness: params.companionMeta?.harness,
             live: true,
-            stopped: true,
+            ...(unloading ? { interrupted: true } : { stopped: true }),
           }),
           fetchSessionDetail: params.fetchSessionDetail,
           applySessionDetail: params.applySessionDetail,
           resetStreamingState: params.resetStreamingState,
           onSessionsMutated: params.onSessionsMutated,
         }).catch(() => null);
+        if (unloading) {
+          params.onInterrupted?.();
+        }
         return true;
       }
     }
@@ -1650,6 +1754,8 @@ export async function executeCustomBridgeTurnAndPersist(params: {
   onToolCall?: (ev: CliToolCallEvent) => void;
   onToolResult?: (ev: CliToolResultEvent) => void;
   onDelta: (delta: string) => void;
+  onInterrupted?: () => void;
+  isAppUnloading?: () => boolean;
   flushPendingStream: () => void;
   fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
   applySessionDetail: (d: SessionDetailView) => void;

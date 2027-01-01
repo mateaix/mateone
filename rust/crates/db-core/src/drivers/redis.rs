@@ -251,6 +251,121 @@ impl DbDriver for RedisDriver {
         table: &str,
     ) -> Result<TableDetail, DbError> {
         let mut conn = self.conn.lock().await;
+        if table.contains('*') {
+            let (_cursor, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+                .arg(0)
+                .arg("MATCH")
+                .arg(table)
+                .arg("COUNT")
+                .arg(100)
+                .query_async(&mut *conn)
+                .await
+                .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            let sampled_count = keys.len();
+            if let Some(sample) = keys.first() {
+                let sample_type: String = redis::cmd("TYPE")
+                    .arg(sample)
+                    .query_async(&mut *conn)
+                    .await
+                    .unwrap_or_else(|_| "unknown".into());
+                let sample_ttl: i64 = redis::cmd("TTL")
+                    .arg(sample)
+                    .query_async(&mut *conn)
+                    .await
+                    .unwrap_or(-2);
+                let sample_mem: Option<i64> = redis::cmd("MEMORY")
+                    .arg("USAGE")
+                    .arg(sample)
+                    .query_async(&mut *conn)
+                    .await
+                    .ok();
+                let mut columns = vec![
+                    ColumnInfo {
+                        name: "type".into(),
+                        data_type: "STRING".into(),
+                        nullable: false,
+                        default_value: Some(sample_type),
+                        is_primary_key: false,
+                        comment: None,
+                    },
+                    ColumnInfo {
+                        name: "ttl_secs".into(),
+                        data_type: "INTEGER".into(),
+                        nullable: false,
+                        default_value: Some(sample_ttl.to_string()),
+                        is_primary_key: false,
+                        comment: None,
+                    },
+                ];
+                if let Some(mb) = sample_mem {
+                    columns.push(ColumnInfo {
+                        name: "memory_bytes".into(),
+                        data_type: "INTEGER".into(),
+                        nullable: true,
+                        default_value: Some(mb.to_string()),
+                        is_primary_key: false,
+                        comment: None,
+                    });
+                }
+                columns.push(ColumnInfo {
+                    name: "sampled_count".into(),
+                    data_type: "INTEGER".into(),
+                    nullable: false,
+                    default_value: Some(sampled_count.to_string()),
+                    is_primary_key: false,
+                    comment: None,
+                });
+                columns.push(ColumnInfo {
+                    name: "sample_keys".into(),
+                    data_type: "TEXT".into(),
+                    nullable: true,
+                    default_value: Some(
+                        keys.iter().take(5).cloned().collect::<Vec<_>>().join(", "),
+                    ),
+                    is_primary_key: false,
+                    comment: None,
+                });
+                return Ok(TableDetail {
+                    schema: format!("db{}", self.db_index),
+                    name: table.to_string(),
+                    columns,
+                    primary_key: Vec::new(),
+                    indexes: Vec::new(),
+                    foreign_keys: Vec::new(),
+                    ddl: None,
+                    estimated_rows: Some(sampled_count as i64),
+                    size_bytes: sample_mem,
+                });
+            }
+            return Ok(TableDetail {
+                schema: format!("db{}", self.db_index),
+                name: table.to_string(),
+                columns: vec![
+                    ColumnInfo {
+                        name: "type".into(),
+                        data_type: "STRING".into(),
+                        nullable: false,
+                        default_value: Some("none".into()),
+                        is_primary_key: false,
+                        comment: None,
+                    },
+                    ColumnInfo {
+                        name: "sampled_count".into(),
+                        data_type: "INTEGER".into(),
+                        nullable: false,
+                        default_value: Some("0".into()),
+                        is_primary_key: false,
+                        comment: None,
+                    },
+                ],
+                primary_key: Vec::new(),
+                indexes: Vec::new(),
+                foreign_keys: Vec::new(),
+                ddl: None,
+                estimated_rows: Some(0),
+                size_bytes: None,
+            });
+        }
         let key_type: String = redis::cmd("TYPE")
             .arg(table)
             .query_async(&mut *conn)

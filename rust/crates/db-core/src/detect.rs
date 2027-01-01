@@ -49,8 +49,17 @@ pub fn parse_dsn_or_input(raw: &str) -> Result<ParsedDsn, DbError> {
     if let Some(idx) = trimmed.find("://") {
         let scheme = trimmed[..idx].to_ascii_lowercase();
         let rest = &trimmed[idx + 3..];
-        let engine = DbEngine::from_token(&scheme)
-            .ok_or_else(|| DbError::InvalidDsn(format!("unsupported scheme: {scheme}")))?;
+        let engine = match DbEngine::from_token(&scheme) {
+            Some(e) => e,
+            None if scheme == "http" || scheme == "https" => {
+                infer_http_engine(rest).ok_or_else(|| {
+                    DbError::InvalidDsn(format!("unsupported scheme: {scheme}"))
+                })?
+            }
+            None => {
+                return Err(DbError::InvalidDsn(format!("unsupported scheme: {scheme}")));
+            }
+        };
         if engine == DbEngine::Sqlite {
             let path = rest.split('?').next().unwrap_or(rest).to_string();
             return Ok(ParsedDsn {
@@ -249,7 +258,7 @@ fn parse_authority_and_path(
 
     let (host, port) = split_host_port(host_port, engine.default_port());
     let mut database = percent_decode(path.trim_start_matches('/'));
-    let mut ssl_mode = if scheme == "rediss" || scheme == "mongodb+srv" {
+    let mut ssl_mode = if scheme == "rediss" || scheme == "mongodb+srv" || scheme == "https" {
         DbSslMode::Require
     } else {
         DbSslMode::Disable
@@ -303,6 +312,20 @@ fn parse_authority_and_path(
         ssl_mode,
         detected_by: detected_by.into(),
     })
+}
+
+fn infer_http_engine(rest: &str) -> Option<DbEngine> {
+    let main = rest.split(['/', '?']).next().unwrap_or(rest);
+    let host_port = main.rsplit_once('@').map(|(_, h)| h).unwrap_or(main);
+    let (host, port) = split_host_port(host_port, 0);
+    let hl = host.to_ascii_lowercase();
+    if matches!(port, 9200 | 9243) || hl.contains("elastic") || hl.contains("opensearch") {
+        Some(DbEngine::Elasticsearch)
+    } else if matches!(port, 8123 | 8443) || hl.contains("clickhouse") {
+        Some(DbEngine::Clickhouse)
+    } else {
+        None
+    }
 }
 
 fn file_dsn(engine: DbEngine, path: &str, detected_by: &str) -> ParsedDsn {

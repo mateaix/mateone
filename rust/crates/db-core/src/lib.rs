@@ -61,6 +61,18 @@ mod tests {
         assert_eq!(kv.host, "10.0.0.5");
         assert_eq!(kv.port, 5433);
         assert_eq!(kv.database, "analytics");
+
+        let es = parse_dsn_or_input("https://127.0.0.1:9200").unwrap();
+        assert_eq!(es.engine, DbEngine::Elasticsearch);
+        assert_eq!(es.port, 9200);
+        assert_eq!(es.ssl_mode, DbSslMode::Require);
+
+        let ch = parse_dsn_or_input("http://127.0.0.1:8123/analytics").unwrap();
+        assert_eq!(ch.engine, DbEngine::Clickhouse);
+        assert_eq!(ch.port, 8123);
+        assert_eq!(ch.database, "analytics");
+
+        assert!(parse_dsn_or_input("https://example.com").is_err());
     }
 
     #[test]

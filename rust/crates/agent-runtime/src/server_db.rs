@@ -904,36 +904,94 @@ async fn explain_sql(
     let Some(asset) = state.db_ops.store.get(&id) else {
         return json_err(StatusCode::NOT_FOUND, format!("connection '{id}' not found"));
     };
-    let policy = SqlGuardPolicy {
-        read_only_lock: true,
-        environment: asset.environment,
-        max_rows: 100,
-        allow_multi_statement: false,
+    let explain_classification = match asset.engine.wire_family() {
+        DbWireFamily::RedisResp => {
+            if let Err(err) = mateone_db_core::drivers::redis::validate_redis_read_command(&req.sql)
+            {
+                audit_log(
+                    &state,
+                    &actor,
+                    &asset.id,
+                    &asset.name,
+                    asset.engine.as_str(),
+                    env_str(asset.environment),
+                    "explain",
+                    &req.sql,
+                    SqlRiskClass::HighRisk,
+                    "blocked",
+                    None,
+                    0,
+                    0,
+                    Some(&err.to_string()),
+                );
+                return json_err(StatusCode::FORBIDDEN, err.to_string());
+            }
+            SqlRiskClass::SafeRead
+        }
+        DbWireFamily::MongoWire => {
+            if let Ok(parsed) = serde_json::from_str::<Value>(req.sql.trim()) {
+                if let Some(pipeline) = parsed.get("pipeline").and_then(Value::as_array) {
+                    if let Err(err) =
+                        mateone_db_core::drivers::mongodb::validate_mongo_pipeline(pipeline)
+                    {
+                        audit_log(
+                            &state,
+                            &actor,
+                            &asset.id,
+                            &asset.name,
+                            asset.engine.as_str(),
+                            env_str(asset.environment),
+                            "explain",
+                            &req.sql,
+                            SqlRiskClass::HighRisk,
+                            "blocked",
+                            None,
+                            0,
+                            0,
+                            Some(&err.to_string()),
+                        );
+                        return json_err(StatusCode::FORBIDDEN, err.to_string());
+                    }
+                }
+            }
+            SqlRiskClass::SafeRead
+        }
+        DbWireFamily::ElasticsearchHttp => SqlRiskClass::SafeRead,
+        _ => {
+            let policy = SqlGuardPolicy {
+                read_only_lock: true,
+                environment: asset.environment,
+                max_rows: 100,
+                allow_multi_statement: false,
+            };
+            let analysis = analyze_sql(&req.sql, asset.engine, &policy);
+            if analysis.classification == SqlRiskClass::HighRisk {
+                let reason = analysis
+                    .block_reason
+                    .clone()
+                    .unwrap_or_else(|| "High-risk SQL is blocked from EXPLAIN".into());
+                audit_log(
+                    &state,
+                    &actor,
+                    &asset.id,
+                    &asset.name,
+                    asset.engine.as_str(),
+                    env_str(asset.environment),
+                    "explain",
+                    &req.sql,
+                    analysis.classification,
+                    "blocked",
+                    None,
+                    0,
+                    0,
+                    Some(&reason),
+                );
+                return json_err(StatusCode::FORBIDDEN, reason);
+            }
+            SqlRiskClass::SafeRead
+        }
     };
-    let analysis = analyze_sql(&req.sql, asset.engine, &policy);
-    if analysis.classification == SqlRiskClass::HighRisk {
-        let reason = analysis
-            .block_reason
-            .clone()
-            .unwrap_or_else(|| "High-risk SQL is blocked from EXPLAIN".into());
-        audit_log(
-            &state,
-            &actor,
-            &asset.id,
-            &asset.name,
-            asset.engine.as_str(),
-            env_str(asset.environment),
-            "explain",
-            &req.sql,
-            analysis.classification,
-            "blocked",
-            None,
-            0,
-            0,
-            Some(&reason),
-        );
-        return json_err(StatusCode::FORBIDDEN, reason);
-    }
+    let _ = explain_classification;
     let (_, drv) = match state.db_ops.manager.get_or_connect(&asset.id).await {
         Ok(pair) => pair,
         Err(e) => return json_err(StatusCode::BAD_GATEWAY, e.to_string()),

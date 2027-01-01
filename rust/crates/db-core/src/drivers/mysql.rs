@@ -142,6 +142,60 @@ pub(crate) fn format_mysql_column_type(ct: mysql_async::consts::ColumnType) -> S
     .to_string()
 }
 
+fn my_val_to_json_with_type(val: MyVal, ct: mysql_async::consts::ColumnType) -> Value {
+    use mysql_async::consts::ColumnType as CT;
+    match (val, ct) {
+        (
+            MyVal::Bytes(b),
+            CT::MYSQL_TYPE_TINY
+            | CT::MYSQL_TYPE_SHORT
+            | CT::MYSQL_TYPE_INT24
+            | CT::MYSQL_TYPE_LONG
+            | CT::MYSQL_TYPE_LONGLONG,
+        ) => {
+            if let Ok(s) = std::str::from_utf8(&b) {
+                let trimmed = s.trim();
+                if let Ok(i) = trimmed.parse::<i64>() {
+                    return Value::from(i);
+                }
+                if let Ok(u) = trimmed.parse::<u64>() {
+                    return Value::from(u);
+                }
+            }
+            my_val_to_json(MyVal::Bytes(b))
+        }
+        (MyVal::Bytes(b), CT::MYSQL_TYPE_FLOAT | CT::MYSQL_TYPE_DOUBLE) => {
+            if let Ok(s) = std::str::from_utf8(&b) {
+                if let Ok(f) = s.trim().parse::<f64>() {
+                    if let Some(n) = serde_json::Number::from_f64(f) {
+                        return Value::Number(n);
+                    }
+                }
+            }
+            my_val_to_json(MyVal::Bytes(b))
+        }
+        (other, _) => my_val_to_json(other),
+    }
+}
+
+fn row_opt_string(r: &Row, idx: usize) -> Option<String> {
+    match r.as_ref(idx) {
+        None | Some(MyVal::NULL) => None,
+        Some(v) => match my_val_to_json(v.clone()) {
+            Value::Null => None,
+            Value::String(s) => Some(s),
+            other => Some(other.to_string()),
+        },
+    }
+}
+
+fn row_opt_i64(r: &Row, idx: usize) -> Option<i64> {
+    match r.get_opt::<Option<i64>, _>(idx) {
+        Some(Ok(v)) => v,
+        _ => row_opt_string(r, idx).and_then(|s| s.trim().parse::<i64>().ok()),
+    }
+}
+
 fn my_rows_to_query_result(rows: Vec<Row>, max_rows: usize, elapsed_ms: u64, sql: String) -> QueryResult {
     let columns: Vec<String> = rows
         .first()
@@ -159,11 +213,11 @@ fn my_rows_to_query_result(rows: Vec<Row>, max_rows: usize, elapsed_ms: u64, sql
     let truncated = rows.len() > max_rows;
     let mut out_rows = Vec::with_capacity(rows.len().min(max_rows));
     for row in rows.into_iter().take(max_rows) {
-        let len = row.len();
-        let mut vals = Vec::with_capacity(len);
-        for i in 0..len {
-            let v: MyVal = row.get(i).unwrap_or(MyVal::NULL);
-            vals.push(my_val_to_json(v));
+        let col_types: Vec<_> = row.columns_ref().iter().map(|c| c.column_type()).collect();
+        let mut vals = Vec::with_capacity(col_types.len());
+        for (i, ct) in col_types.into_iter().enumerate() {
+            let v: MyVal = row.as_ref(i).cloned().unwrap_or(MyVal::NULL);
+            vals.push(my_val_to_json_with_type(v, ct));
         }
         out_rows.push(vals);
     }
@@ -340,12 +394,12 @@ impl DbDriver for MysqlDriver {
         Ok(rows
             .into_iter()
             .map(|r| TableSummary {
-                schema: r.get(0).unwrap_or_default(),
-                name: r.get(1).unwrap_or_default(),
-                table_type: r.get(2).unwrap_or_else(|| "BASE TABLE".into()),
-                estimated_rows: r.get(3),
-                size_bytes: r.get(4),
-                comment: r.get::<Option<String>, _>(5).flatten().filter(|s| !s.is_empty()),
+                schema: row_opt_string(&r, 0).unwrap_or_default(),
+                name: row_opt_string(&r, 1).unwrap_or_default(),
+                table_type: row_opt_string(&r, 2).unwrap_or_else(|| "BASE TABLE".into()),
+                estimated_rows: row_opt_i64(&r, 3),
+                size_bytes: row_opt_i64(&r, 4),
+                comment: row_opt_string(&r, 5).filter(|s| !s.is_empty()),
             })
             .collect())
     }
@@ -379,19 +433,19 @@ impl DbDriver for MysqlDriver {
         let mut columns = Vec::with_capacity(col_rows.len());
         let mut primary_key = Vec::new();
         for r in col_rows {
-            let name: String = r.get(0).unwrap_or_default();
-            let key: String = r.get(4).unwrap_or_default();
+            let name = row_opt_string(&r, 0).unwrap_or_default();
+            let key = row_opt_string(&r, 4).unwrap_or_default();
             let is_pk = key == "PRI";
             if is_pk {
                 primary_key.push(name.clone());
             }
             columns.push(ColumnInfo {
                 name,
-                data_type: r.get(1).unwrap_or_default(),
-                nullable: r.get::<String, _>(2).unwrap_or_default() == "YES",
-                default_value: r.get(3),
+                data_type: row_opt_string(&r, 1).unwrap_or_default(),
+                nullable: row_opt_string(&r, 2).as_deref() == Some("YES"),
+                default_value: row_opt_string(&r, 3),
                 is_primary_key: is_pk,
-                comment: r.get::<Option<String>, _>(5).flatten().filter(|s| !s.is_empty()),
+                comment: row_opt_string(&r, 5).filter(|s| !s.is_empty()),
             });
         }
 
@@ -407,10 +461,10 @@ impl DbDriver for MysqlDriver {
             .unwrap_or_default();
         let mut indexes: Vec<IndexInfo> = Vec::new();
         for r in idx_rows {
-            let idx_name: String = r.get(0).unwrap_or_default();
-            let non_unique: i64 = r.get(1).unwrap_or(1);
-            let col_name: String = r.get(2).unwrap_or_default();
-            let idx_type: Option<String> = r.get(3);
+            let idx_name = row_opt_string(&r, 0).unwrap_or_default();
+            let non_unique = row_opt_i64(&r, 1).unwrap_or(1);
+            let col_name = row_opt_string(&r, 2).unwrap_or_default();
+            let idx_type = row_opt_string(&r, 3);
             if let Some(existing) = indexes.iter_mut().find(|i| i.name == idx_name) {
                 existing.columns.push(col_name);
             } else {
@@ -436,10 +490,10 @@ impl DbDriver for MysqlDriver {
         let foreign_keys = fk_rows
             .into_iter()
             .map(|r| ForeignKeyInfo {
-                name: r.get(0).unwrap_or_default(),
-                column: r.get(1).unwrap_or_default(),
-                ref_table: r.get(2).unwrap_or_default(),
-                ref_column: r.get(3).unwrap_or_default(),
+                name: row_opt_string(&r, 0).unwrap_or_default(),
+                column: row_opt_string(&r, 1).unwrap_or_default(),
+                ref_table: row_opt_string(&r, 2).unwrap_or_default(),
+                ref_column: row_opt_string(&r, 3).unwrap_or_default(),
             })
             .collect();
 
@@ -448,7 +502,7 @@ impl DbDriver for MysqlDriver {
             .await
             .ok()
             .flatten();
-        let ddl = ddl_row.and_then(|r| r.get::<String, _>(1));
+        let ddl = ddl_row.and_then(|r| row_opt_string(&r, 1));
 
         let stats_row: Option<Row> = conn
             .exec_first(
@@ -459,8 +513,8 @@ impl DbDriver for MysqlDriver {
             .await
             .ok()
             .flatten();
-        let estimated_rows = stats_row.as_ref().and_then(|r| r.get::<Option<i64>, _>(0).flatten());
-        let size_bytes = stats_row.as_ref().and_then(|r| r.get::<Option<i64>, _>(1).flatten());
+        let estimated_rows = stats_row.as_ref().and_then(|r| row_opt_i64(r, 0));
+        let size_bytes = stats_row.as_ref().and_then(|r| row_opt_i64(r, 1));
 
         Ok(TableDetail {
             schema: db.to_string(),
@@ -586,5 +640,26 @@ mod tests {
         assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_NEWDECIMAL), "DECIMAL");
         assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_JSON), "JSON");
         assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_DATETIME2), "DATETIME");
+    }
+
+    #[test]
+    fn coerces_mysql_text_protocol_numbers_and_preserves_decimal_strings() {
+        assert_eq!(my_val_to_json_with_type(MyVal::NULL, CT::MYSQL_TYPE_LONG), Value::Null);
+        assert_eq!(
+            my_val_to_json_with_type(MyVal::Bytes(b"42".to_vec()), CT::MYSQL_TYPE_LONG),
+            json!(42)
+        );
+        assert_eq!(
+            my_val_to_json_with_type(MyVal::Bytes(b"-7".to_vec()), CT::MYSQL_TYPE_LONGLONG),
+            json!(-7)
+        );
+        assert_eq!(
+            my_val_to_json_with_type(MyVal::Bytes(b"3.5".to_vec()), CT::MYSQL_TYPE_DOUBLE),
+            json!(3.5)
+        );
+        assert_eq!(
+            my_val_to_json_with_type(MyVal::Bytes(b"99.50".to_vec()), CT::MYSQL_TYPE_NEWDECIMAL),
+            json!("99.50")
+        );
     }
 }

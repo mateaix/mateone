@@ -12,9 +12,12 @@ const SENSITIVE_COL_TOKENS: &[&str] = &[
     "secret",
     "api_key",
     "apikey",
+    "api_token",
     "access_token",
     "refresh_token",
     "auth_token",
+    "bearer_token",
+    "session_token",
     "private_key",
     "id_card",
     "idcard",
@@ -112,11 +115,8 @@ pub fn mask_query_result_with_indices(
                 continue;
             }
             if scan_values {
-                if let Value::String(ref s) = cell {
-                    if let Some(kind) = matches_sensitive_value(s) {
-                        *cell = Value::String(mask_by_kind(s, kind));
-                        masked_col_indices.insert(idx);
-                    }
+                if mask_json_value(cell, scan_values) {
+                    masked_col_indices.insert(idx);
                 }
             }
         }
@@ -127,6 +127,65 @@ pub fn mask_query_result_with_indices(
             .into_iter()
             .filter_map(|idx| result.columns.get(idx).cloned())
             .collect();
+    }
+}
+
+fn is_field_name_like(val: &Value) -> Option<&str> {
+    let s = val.as_str()?;
+    if s.is_empty() || s.len() > 64 || s.chars().any(char::is_whitespace) {
+        return None;
+    }
+    Some(s)
+}
+
+fn mask_json_value(val: &mut Value, scan_values: bool) -> bool {
+    match val {
+        Value::String(ref s) => {
+            if scan_values {
+                if let Some(kind) = matches_sensitive_value(s) {
+                    *val = Value::String(mask_by_kind(s, kind));
+                    return true;
+                }
+            }
+            false
+        }
+        Value::Object(map) => {
+            let mut changed = false;
+            for (k, v) in map.iter_mut() {
+                if is_sensitive_column(k) && !v.is_null() {
+                    *v = Value::String(mask_value(v));
+                    changed = true;
+                } else {
+                    changed |= mask_json_value(v, scan_values);
+                }
+            }
+            changed
+        }
+        Value::Array(arr) => {
+            let mut changed = false;
+            let is_kv_pairs = arr.len() >= 2
+                && arr.len() % 2 == 0
+                && (0..arr.len())
+                    .step_by(2)
+                    .all(|i| is_field_name_like(&arr[i]).is_some());
+            if is_kv_pairs {
+                for i in (0..arr.len()).step_by(2) {
+                    let should_mask = arr[i]
+                        .as_str()
+                        .is_some_and(is_sensitive_column)
+                        && !arr[i + 1].is_null();
+                    if should_mask {
+                        arr[i + 1] = Value::String(mask_value(&arr[i + 1]));
+                        changed = true;
+                    }
+                }
+            }
+            for item in arr.iter_mut() {
+                changed |= mask_json_value(item, scan_values);
+            }
+            changed
+        }
+        _ => false,
     }
 }
 
@@ -170,5 +229,84 @@ fn mask_value(val: &Value) -> String {
             }
         }
         _ => "****".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn masks_api_token_column_and_keeps_email() {
+        let mut res = QueryResult {
+            columns: vec!["email".into(), "api_token".into()],
+            column_types: vec!["VARCHAR".into(), "VARCHAR".into()],
+            rows: vec![vec![json!("alice@example.com"), json!("tok_secret_a1")]],
+            row_count: 1,
+            affected_rows: None,
+            elapsed_ms: 1,
+            truncated: false,
+            limit_injected: false,
+            masked_columns: Vec::new(),
+            executed_sql: "SELECT email, api_token FROM users".into(),
+        };
+        mask_query_result(&mut res);
+        assert_eq!(res.masked_columns, vec!["api_token"]);
+        assert_eq!(res.rows[0][0], json!("alice@example.com"));
+        assert_eq!(res.rows[0][1], json!("to***"));
+    }
+
+    #[test]
+    fn masks_redis_hgetall_array_fields_and_values() {
+        let mut res = QueryResult {
+            columns: vec!["command".into(), "result".into()],
+            column_types: vec!["TEXT".into(), "JSON".into()],
+            rows: vec![vec![
+                json!("HGETALL"),
+                json!([
+                    "name",
+                    "Alice",
+                    "phone",
+                    "13800138000",
+                    "api_token",
+                    "tok_secret_r1"
+                ]),
+            ]],
+            row_count: 1,
+            affected_rows: None,
+            elapsed_ms: 1,
+            truncated: false,
+            limit_injected: false,
+            masked_columns: Vec::new(),
+            executed_sql: "HGETALL user:1001".into(),
+        };
+        mask_query_result(&mut res);
+        assert_eq!(res.masked_columns, vec!["result"]);
+        let arr = res.rows[0][1].as_array().unwrap();
+        assert_eq!(arr[0], json!("name"));
+        assert_eq!(arr[1], json!("Alice"));
+        assert_eq!(arr[3], json!("138****8000"));
+        assert_eq!(arr[5], json!("to***"));
+    }
+
+    #[test]
+    fn masks_nested_json_object_sensitive_keys() {
+        let mut res = QueryResult {
+            columns: vec!["payload".into()],
+            column_types: vec!["JSON".into()],
+            rows: vec![vec![json!({"meta": {"access_token": "secret_val_999", "ok": true}})]],
+            row_count: 1,
+            affected_rows: None,
+            elapsed_ms: 1,
+            truncated: false,
+            limit_injected: false,
+            masked_columns: Vec::new(),
+            executed_sql: "SELECT payload FROM events".into(),
+        };
+        mask_query_result(&mut res);
+        assert_eq!(res.masked_columns, vec!["payload"]);
+        assert_eq!(res.rows[0][0]["meta"]["access_token"], json!("se***"));
+        assert_eq!(res.rows[0][0]["meta"]["ok"], json!(true));
     }
 }

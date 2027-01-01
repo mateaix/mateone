@@ -55,13 +55,109 @@ pub(crate) fn check_destructive_command(command: &str) -> Option<&'static str> {
         .find(|pattern| normalized.contains(pattern))
 }
 
-fn truncate_output(bytes: Vec<u8>) -> String {
-    if bytes.len() <= MAX_OUTPUT_BYTES {
-        return String::from_utf8_lossy(&bytes).into_owned();
+pub(crate) fn collapse_carriage_return_progress(text: &str) -> String {
+    if !text.contains('\r') {
+        return text.to_string();
     }
-    let mut s = String::from_utf8_lossy(&bytes[..MAX_OUTPUT_BYTES]).into_owned();
-    s.push_str("\n...[output truncated at 64KB]");
-    s
+    let has_bare_cr = {
+        let bytes = text.as_bytes();
+        bytes
+            .iter()
+            .enumerate()
+            .any(|(i, &b)| b == b'\r' && bytes.get(i + 1) != Some(&b'\n'))
+    };
+    if !has_bare_cr {
+        return text.to_string();
+    }
+    let mut lines = text.split('\n').peekable();
+    let mut out = String::with_capacity(text.len());
+    while let Some(line) = lines.next() {
+        let has_next = lines.peek().is_some();
+        let crlf = has_next && line.ends_with('\r');
+        let body = if crlf { &line[..line.len() - 1] } else { line };
+        if body.contains('\r') {
+            let latest = body
+                .split('\r')
+                .rev()
+                .find(|part| !part.is_empty())
+                .unwrap_or("");
+            out.push_str(latest);
+            if crlf {
+                out.push('\r');
+            }
+        } else {
+            out.push_str(line);
+        }
+        if has_next {
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn floor_char_boundary(s: &str, mut idx: usize) -> usize {
+    idx = idx.min(s.len());
+    while idx > 0 && !s.is_char_boundary(idx) {
+        idx -= 1;
+    }
+    idx
+}
+
+fn ceil_char_boundary(s: &str, mut idx: usize) -> usize {
+    idx = idx.min(s.len());
+    while idx < s.len() && !s.is_char_boundary(idx) {
+        idx += 1;
+    }
+    idx
+}
+
+pub(crate) fn truncate_output_with_limit(text: &str, max_bytes: usize) -> String {
+    let collapsed = collapse_carriage_return_progress(text);
+    if collapsed.len() <= max_bytes {
+        return collapsed;
+    }
+    let marker_reserve = 96usize;
+    let body_budget = max_bytes.saturating_sub(marker_reserve);
+    if body_budget == 0 {
+        let end = floor_char_boundary(&collapsed, max_bytes);
+        return format!("{}\n...[output truncated]", &collapsed[..end]);
+    }
+
+    let head_budget = body_budget / 3;
+    let tail_budget = body_budget.saturating_sub(head_budget);
+
+    let mut head_end = floor_char_boundary(&collapsed, head_budget);
+    if let Some(nl) = collapsed[..head_end].rfind('\n') {
+        if nl >= head_budget / 2 {
+            head_end = nl;
+        }
+    }
+
+    let raw_tail_start = collapsed.len().saturating_sub(tail_budget).max(head_end);
+    let mut tail_start = ceil_char_boundary(&collapsed, raw_tail_start);
+    let snap_window = tail_budget / 2;
+    let snap_end = floor_char_boundary(&collapsed, tail_start.saturating_add(snap_window));
+    if let Some(rel_nl) = collapsed[tail_start..snap_end].find('\n') {
+        tail_start = tail_start + rel_nl + 1;
+    }
+    tail_start = tail_start.max(head_end).min(collapsed.len());
+
+    let omitted = &collapsed[head_end..tail_start];
+    let omitted_bytes = omitted.len();
+    let omitted_lines = omitted.bytes().filter(|&b| b == b'\n').count();
+    let marker = format!(
+        "\n\n... [{omitted_lines} lines / {omitted_bytes} bytes omitted] ...\n\n"
+    );
+    let mut out = String::with_capacity(head_end + marker.len() + (collapsed.len() - tail_start));
+    out.push_str(&collapsed[..head_end]);
+    out.push_str(&marker);
+    out.push_str(&collapsed[tail_start..]);
+    out
+}
+
+fn truncate_output(bytes: Vec<u8>) -> String {
+    let text = String::from_utf8_lossy(&bytes);
+    truncate_output_with_limit(&text, MAX_OUTPUT_BYTES)
 }
 
 async fn probe_single_cli(kind: &str, binary: &str) -> CliHarnessAvailability {
@@ -221,5 +317,32 @@ mod tests {
         assert_eq!(found[0].kind, "claude-code");
         assert_eq!(found[1].kind, "codex");
         assert_eq!(found[2].kind, "pi");
+    }
+
+    #[test]
+    fn collapses_carriage_return_progress_preserving_crlf() {
+        let raw = "header\r\nDownloading 10%\rDownloading 55%\rDownloading 100%\r\n\rdone\n";
+        assert_eq!(
+            collapse_carriage_return_progress(raw),
+            "header\r\nDownloading 100%\r\ndone\n"
+        );
+        let crlf_only = "line1\r\nline2\r\n";
+        assert_eq!(collapse_carriage_return_progress(crlf_only), crlf_only);
+    }
+
+    #[test]
+    fn truncates_head_and_tail_preserving_final_error_and_utf8() {
+        let mut lines = vec!["START_HEADER_LINE".to_string()];
+        for i in 0..40 {
+            lines.push(format!("中间日志第 {i} 行 padding padding padding padding"));
+        }
+        lines.push("FATAL_TAIL_ERROR: assertion failed at main.rs:42".to_string());
+        let raw = lines.join("\n");
+
+        let out = truncate_output_with_limit(&raw, 420);
+        assert!(out.contains("START_HEADER_LINE"));
+        assert!(out.contains("FATAL_TAIL_ERROR: assertion failed at main.rs:42"));
+        assert!(out.contains("lines /"));
+        assert!(out.contains("bytes omitted"));
     }
 }

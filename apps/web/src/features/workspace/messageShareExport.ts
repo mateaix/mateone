@@ -4,11 +4,47 @@ export interface ShareableMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  attachmentNames?: string[];
   createdAt?: number;
 }
 
 const WIDE_CHAR_RE =
   /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
+
+export function escapeMarkdownAttachmentName(name: string): string {
+  const escaped = name
+    .replace(/\\/g, '\\\\')
+    .replace(/([`*_[\]<>])/g, '\\$1');
+  if (/^([-+*#]|\d+[.)])\s/.test(escaped)) {
+    return `\\${escaped}`;
+  }
+  return escaped;
+}
+
+export function extractShareableAttachmentNames(
+  role: 'user' | 'assistant',
+  raw: string,
+): string[] {
+  if (role !== 'user' || !raw) return [];
+  const parts = parseUserDisplayParts(raw);
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const att of parts.attachments) {
+    const label = att.label?.trim();
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      names.push(label);
+    }
+  }
+  for (const img of parts.images) {
+    const label = img.name?.trim();
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      names.push(label);
+    }
+  }
+  return names;
+}
 
 export function extractShareableMessageText(
   role: 'user' | 'assistant',
@@ -27,7 +63,16 @@ export function formatMessagesAsMarkdown(
   const title = (sessionTitle ?? '').trim() || 'MateOne Conversation';
   const sections = messages.map((msg) => {
     const heading = msg.role === 'user' ? '### User' : '### Assistant';
-    const body = msg.text.trim() || '_(empty)_';
+    const rawBody = msg.text.trim();
+    const attachmentLine =
+      msg.role === 'user' && msg.attachmentNames && msg.attachmentNames.length > 0
+        ? `Attachments: ${msg.attachmentNames.map((n) => escapeMarkdownAttachmentName(n)).join(', ')}`
+        : '';
+    const body = rawBody
+      ? attachmentLine
+        ? `${rawBody}\n\n${attachmentLine}`
+        : rawBody
+      : attachmentLine || '_(empty)_';
     return `${heading}\n\n${body}`;
   });
   return `# ${title}\n\n${sections.join('\n\n---\n\n')}\n`;

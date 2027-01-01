@@ -59,6 +59,7 @@ import { deriveLatestSessionPlan } from './planTodoProjection';
 import {
   copyPngBlobToClipboard,
   downloadBlobFile,
+  extractShareableAttachmentNames,
   extractShareableMessageText,
   formatMessagesAsMarkdown,
   renderMessagesToSharePng,
@@ -324,15 +325,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const buildSelectedShareMessages = (): ShareableMessage[] =>
     persistedMessages
       .filter((pm) => selectedShareIds.includes(pm.id))
-      .map((pm) => ({
-        id: pm.id,
-        role: pm.role === 'user' ? 'user' : 'assistant',
-        text: extractShareableMessageText(
-          pm.role === 'user' ? 'user' : 'assistant',
-          pm.contentText ?? '',
-        ),
-        createdAt: pm.createdAt,
-      }));
+      .map((pm) => {
+        const role: 'user' | 'assistant' = pm.role === 'user' ? 'user' : 'assistant';
+        const raw = pm.contentText ?? '';
+        return {
+          id: pm.id,
+          role,
+          text: extractShareableMessageText(role, raw),
+          attachmentNames: extractShareableAttachmentNames(role, raw),
+          createdAt: pm.createdAt,
+        };
+      });
 
   useEffect(() => {
     if (!showScrollBottom) {

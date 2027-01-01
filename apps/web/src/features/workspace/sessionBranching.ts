@@ -2,12 +2,103 @@ import { useCallback, useState } from 'react';
 import { translate } from '../../i18n';
 import { apiRequest } from '../../lib/api';
 import { collabHubApi } from '../../lib/collabHubApi';
+import type { AttachedContextChip } from './composerPalette';
 import {
   parseUserDisplayParts,
   type SessionDetailView,
   type SessionMessage,
   type SessionView,
 } from './workspaceTypes';
+
+export interface RestoredUserDraftExtras {
+  quoteText?: string | null;
+  chips?: AttachedContextChip[];
+  preservedPrefix?: string;
+}
+
+export function extractPreservedPromptBlocks(rawContent: string): {
+  bodyText: string;
+  quoteText: string | null;
+  preservedPrefix: string;
+  attachmentChips: AttachedContextChip[];
+} {
+  const parsed = parseUserDisplayParts(rawContent);
+  const attachmentChips: AttachedContextChip[] = [];
+  const rawPreservedBlocks: string[] = [];
+
+  for (let i = 0; i < parsed.attachments.length; i += 1) {
+    const att = parsed.attachments[i];
+    if (att.kind === 'attached-file') {
+      attachmentChips.push({
+        key: `local-file:${att.path || att.label}:${i}`,
+        type: 'local-file',
+        label: att.label,
+        path: att.path,
+        content: att.content,
+        lineCount: att.lineCount,
+      });
+    } else if (att.kind === 'file') {
+      attachmentChips.push({
+        key: `file:${att.path || att.label}:${i}`,
+        type: 'file',
+        label: att.label,
+        path: att.path || att.label,
+        content: att.content,
+      });
+    } else if (att.kind === 'pasted-text') {
+      attachmentChips.push({
+        key: `pasted-text:${att.label}:${i}`,
+        type: 'pasted-text',
+        label: att.label,
+        content: att.content,
+        lineCount: att.lineCount,
+      });
+    } else if (att.kind === 'git-diff') {
+      attachmentChips.push({
+        key: `git-diff:${att.label}:${i}`,
+        type: 'git-diff',
+        label: att.label,
+        path: att.path,
+      });
+    } else if (att.kind === 'memory') {
+      attachmentChips.push({
+        key: `memory:${att.label}:${i}`,
+        type: 'memory',
+        label: att.label,
+      });
+    } else if (att.kind === 'companion') {
+      attachmentChips.push({
+        key: `bot:${att.label}:${i}`,
+        type: 'bot',
+        label: att.label,
+      });
+    } else if (att.kind === 'extra-dir') {
+      const safePath = (att.path || att.label).replace(/"/g, '&quot;');
+      rawPreservedBlocks.push(`<extra-dir path="${safePath}"></extra-dir>`);
+    }
+  }
+
+  for (let i = 0; i < parsed.images.length; i += 1) {
+    const img = parsed.images[i];
+    if (img.dataUrl) {
+      attachmentChips.push({
+        key: `image:${img.name}:${i}`,
+        type: 'image',
+        label: img.name,
+        path: img.path,
+        dataUrl: img.dataUrl,
+        mimeType: img.mime,
+      });
+    }
+  }
+
+  return {
+    bodyText: parsed.bodyText,
+    quoteText: parsed.quoteText,
+    preservedPrefix: rawPreservedBlocks.join('\n\n'),
+    attachmentChips,
+  };
+}
 
 export async function forkSessionAtMessagePure(params: {
   detail: SessionDetailView;
@@ -79,8 +170,12 @@ export function useSessionBranching(params: {
   isZh?: boolean;
   setDetail: React.Dispatch<React.SetStateAction<SessionDetailView | null>>;
   selectSession: (sid: string | null) => void;
-  onRestoreDraft: (text: string) => void;
-  onResendAfterRewind?: (nextText: string, priorMessages: SessionMessage[]) => Promise<void>;
+  onRestoreDraft: (text: string, extras?: RestoredUserDraftExtras) => void;
+  onResendAfterRewind?: (
+    nextText: string,
+    priorMessages: SessionMessage[],
+    extras?: RestoredUserDraftExtras,
+  ) => Promise<boolean | void> | void;
   onSessionsMutated?: () => void;
 }) {
   const {
@@ -110,6 +205,8 @@ export function useSessionBranching(params: {
 
   const handleConfirmRewind = useCallback(async () => {
     if (!selectedId || !rewindTarget || streaming) return;
+    const rawTarget = rewindTarget.contentText ?? '';
+    const restored = extractPreservedPromptBlocks(rawTarget);
     const restoredBody = await rewindSessionToUserMessagePure({
       sessionId: selectedId,
       targetUserMsg: rewindTarget,
@@ -120,7 +217,11 @@ export function useSessionBranching(params: {
       cur ? { ...cur, messages: cur.messages.filter((m) => m.seq < cutoffSeq) } : cur,
     );
     void collabHubApi.tripRewindFence(selectedId, cutoffSeq).catch(() => {});
-    onRestoreDraft(restoredBody);
+    onRestoreDraft(restored.bodyText || restoredBody, {
+      quoteText: restored.quoteText,
+      chips: restored.attachmentChips,
+      preservedPrefix: restored.preservedPrefix,
+    });
     onSessionsMutated?.();
   }, [selectedId, rewindTarget, streaming, setDetail, onRestoreDraft, onSessionsMutated]);
 
@@ -128,6 +229,7 @@ export function useSessionBranching(params: {
     async (targetUserMsg: SessionMessage, nextText: string) => {
       const trimmed = nextText.trim();
       if (!selectedId || streaming || !trimmed) return;
+      const preserved = extractPreservedPromptBlocks(targetUserMsg.contentText ?? '');
       await rewindSessionToUserMessagePure({
         sessionId: selectedId,
         targetUserMsg,
@@ -158,7 +260,14 @@ export function useSessionBranching(params: {
       }
       void collabHubApi.tripRewindFence(selectedId, cutoffSeq).catch(() => {});
       onSessionsMutated?.();
-      await onResendAfterRewind?.(trimmed, priorMessages);
+      const effectiveText = preserved.preservedPrefix
+        ? `${preserved.preservedPrefix}\n\n${trimmed}`
+        : trimmed;
+      await onResendAfterRewind?.(effectiveText, priorMessages, {
+        quoteText: preserved.quoteText,
+        chips: preserved.attachmentChips,
+        preservedPrefix: preserved.preservedPrefix,
+      });
     },
     [selectedId, detail, streaming, setDetail, onSessionsMutated, onResendAfterRewind],
   );

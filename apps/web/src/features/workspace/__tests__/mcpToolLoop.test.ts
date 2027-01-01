@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  collapseCarriageReturnProgress,
   runOpenAiChatWithLocalMcpTools,
   sanitizeMcpToolOutput,
   ToolsUnsupportedError,
+  truncateHeadTailText,
 } from '../mcpToolLoop';
 
 function sseResponse(frames: string[]): Response {
@@ -151,5 +153,35 @@ describe('mcpToolLoop', () => {
         engine: 'openai-chat',
       }),
     ).rejects.toBeInstanceOf(ToolsUnsupportedError);
+  });
+
+  it('folds bare carriage-return progress frames while preserving CRLF newlines', () => {
+    const raw = 'start\r\nInstalling 10%\rInstalling 60%\rInstalling 100%\r\n\rdone\n';
+    expect(collapseCarriageReturnProgress(raw)).toBe('start\r\nInstalling 100%\r\ndone\n');
+    expect(collapseCarriageReturnProgress('a\r\nb\r\n')).toBe('a\r\nb\r\n');
+  });
+
+  it('truncates oversized output with 1/3 head + 2/3 tail and preserves UTF-16 surrogate pairs', () => {
+    const lines = [
+      'HEAD_MARKER: command started 🚀',
+      ...Array.from({ length: 40 }, (_, i) => `middle output line ${i} 🚀 padding padding`),
+      'TAIL_MARKER: final error stacktrace at index.ts:99',
+    ];
+    const out = truncateHeadTailText(lines.join('\n'), 500);
+    expect(out).toContain('HEAD_MARKER: command started 🚀');
+    expect(out).toContain('TAIL_MARKER: final error stacktrace at index.ts:99');
+    expect(out).toContain('lines /');
+    expect(out).toContain('chars truncated]');
+    // Ensure no lone UTF-16 surrogates remain
+    for (let i = 0; i < out.length; i += 1) {
+      const code = out.charCodeAt(i);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const next = out.charCodeAt(i + 1);
+        expect(next >= 0xdc00 && next <= 0xdfff).toBe(true);
+        i += 1;
+      } else {
+        expect(code >= 0xdc00 && code <= 0xdfff).toBe(false);
+      }
+    }
   });
 });

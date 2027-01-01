@@ -15,6 +15,7 @@ import {
   markRunRead,
   markRunsRead,
 } from '../features/scheduler/schedulerRunHelpers';
+import { isStaleRunResponse } from '../features/scheduler/schedulerRunGuard';
 
 const tMock = (key: string, params?: Record<string, string | number>) => {
   const table: Record<string, string> = {
@@ -192,5 +193,13 @@ describe('schedulerRunHelpers', () => {
     const folded = foldConsecutiveSkippedRuns(runs);
     expect(folded).toHaveLength(2);
     expect(folded[0]).toMatchObject({ kind: 'skipped-group' });
+  });
+
+  it('detects stale out-of-order run responses when switching automations', () => {
+    expect(isStaleRunResponse(3, 3, 'sch_b', 'sch_b')).toBe(false);
+    expect(isStaleRunResponse(2, 3, 'sch_a', 'sch_b')).toBe(true);
+    expect(isStaleRunResponse(3, 3, 'sch_a', 'sch_b')).toBe(true);
+    expect(isStaleRunResponse(2, 3, 'sch_b', 'sch_b')).toBe(true);
+    expect(isStaleRunResponse(1, 2, 'sch_a', null)).toBe(true);
   });
 });

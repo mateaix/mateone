@@ -143,17 +143,83 @@ const OMITTED_BASE64_KEYS: &[&str] = &[
     "base64",
 ];
 
+fn collapse_carriage_return_progress(text: &str) -> String {
+    if !text.contains('\r') {
+        return text.to_string();
+    }
+    let bytes = text.as_bytes();
+    let has_bare_cr = bytes
+        .iter()
+        .enumerate()
+        .any(|(i, &b)| b == b'\r' && bytes.get(i + 1) != Some(&b'\n'));
+    if !has_bare_cr {
+        return text.to_string();
+    }
+    let mut lines = text.split('\n').peekable();
+    let mut out = String::with_capacity(text.len());
+    while let Some(line) = lines.next() {
+        let has_next = lines.peek().is_some();
+        let crlf = has_next && line.ends_with('\r');
+        let body = if crlf { &line[..line.len() - 1] } else { line };
+        if body.contains('\r') {
+            let latest = body
+                .split('\r')
+                .rev()
+                .find(|part| !part.is_empty())
+                .unwrap_or("");
+            out.push_str(latest);
+            if crlf {
+                out.push('\r');
+            }
+        } else {
+            out.push_str(line);
+        }
+        if has_next {
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn floor_char_boundary(s: &str, mut idx: usize) -> usize {
+    idx = idx.min(s.len());
+    while idx > 0 && !s.is_char_boundary(idx) {
+        idx -= 1;
+    }
+    idx
+}
+
+fn ceil_char_boundary(s: &str, mut idx: usize) -> usize {
+    idx = idx.min(s.len());
+    while idx < s.len() && !s.is_char_boundary(idx) {
+        idx += 1;
+    }
+    idx
+}
+
 fn truncate_utf8(s: &str, max_bytes: usize, suffix: &str) -> String {
-    if s.len() <= max_bytes {
-        return s.to_string();
+    let collapsed = collapse_carriage_return_progress(s);
+    if collapsed.len() <= max_bytes {
+        return collapsed;
     }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
+    let marker = format!("\n{suffix}\n");
+    if max_bytes <= marker.len() + 6 {
+        let end = floor_char_boundary(&collapsed, max_bytes);
+        let mut out = String::with_capacity(end + suffix.len());
+        out.push_str(&collapsed[..end]);
+        out.push_str(suffix);
+        return out;
     }
-    let mut out = String::with_capacity(end + suffix.len());
-    out.push_str(&s[..end]);
-    out.push_str(suffix);
+    let body_budget = max_bytes.saturating_sub(marker.len());
+    let head_budget = body_budget / 3;
+    let tail_budget = body_budget.saturating_sub(head_budget);
+    let head_end = floor_char_boundary(&collapsed, head_budget);
+    let raw_tail_start = collapsed.len().saturating_sub(tail_budget).max(head_end);
+    let tail_start = ceil_char_boundary(&collapsed, raw_tail_start);
+    let mut out = String::with_capacity(head_end + marker.len() + (collapsed.len() - tail_start));
+    out.push_str(&collapsed[..head_end]);
+    out.push_str(&marker);
+    out.push_str(&collapsed[tail_start..]);
     out
 }
 
@@ -207,5 +273,20 @@ mod tests {
         let text = &res.content[0].text;
         assert!(text.contains("...[truncated]"));
         assert!(text.len() <= 12_100);
+    }
+
+    #[test]
+    fn json_summary_preserves_head_and_tail_and_folds_cr_progress() {
+        let payload = format!(
+            "HEAD_START\nDownloading 1%\rDownloading 100%\n{}\nTAIL_FATAL_ERROR",
+            "middle-line-payload\n".repeat(400)
+        );
+        let res = McpToolCallResult::with_json_summary("ssh_exec", json!({ "output": payload }));
+        let text = &res.content[0].text;
+        assert!(text.contains("HEAD_START"));
+        assert!(text.contains("Downloading 100%"));
+        assert!(!text.contains("Downloading 1%"));
+        assert!(text.contains("TAIL_FATAL_ERROR"));
+        assert!(text.contains("...[truncated]"));
     }
 }

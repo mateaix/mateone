@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forkSessionAtMessagePure } from '../sessionBranching';
+import { extractPreservedPromptBlocks, forkSessionAtMessagePure } from '../sessionBranching';
 import type { SessionDetailView } from '../workspaceTypes';
 
 describe('forkSessionAtMessagePure', () => {
@@ -103,6 +103,35 @@ describe('forkSessionAtMessagePure', () => {
       role: 'assistant',
       contentText: '',
       toolCallsJson,
+    });
+  });
+});
+
+describe('extractPreservedPromptBlocks', () => {
+  it('restores quotes, file/pasted chips, and preserves extra-dir tags', () => {
+    const raw = [
+      '<quote>\nMust preserve backwards compatibility\n</quote>',
+      '<attached-file path="/repo/src/app.ts" lines="12">const x = 1;</attached-file>',
+      '<pasted-text label="error.log" lines="3">boom</pasted-text>',
+      '<extra-dir path="/shared/lib"></extra-dir>',
+      'Please refactor this safely',
+    ].join('\n\n');
+
+    const res = extractPreservedPromptBlocks(raw);
+    expect(res.bodyText).toBe('Please refactor this safely');
+    expect(res.quoteText).toBe('Must preserve backwards compatibility');
+    expect(res.preservedPrefix).toContain('<extra-dir path="/shared/lib"></extra-dir>');
+    expect(res.attachmentChips.map((c) => c.type)).toEqual(['local-file', 'pasted-text']);
+    expect(res.attachmentChips[0]).toMatchObject({
+      label: '/repo/src/app.ts',
+      path: '/repo/src/app.ts',
+      content: 'const x = 1;',
+      lineCount: 12,
+    });
+    expect(res.attachmentChips[1]).toMatchObject({
+      label: 'error.log',
+      content: 'boom',
+      lineCount: 3,
     });
   });
 });

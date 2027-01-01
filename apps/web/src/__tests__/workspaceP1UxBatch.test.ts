@@ -5,6 +5,8 @@ import {
   normalizePoint,
 } from '../features/workspace/imageAnnotation';
 import {
+  escapeMarkdownAttachmentName,
+  extractShareableAttachmentNames,
   extractShareableMessageText,
   formatMessagesAsMarkdown,
   wrapTextLines,
@@ -79,6 +81,27 @@ describe('messageShareExport pure helpers', () => {
     expect(md).toContain('### User\n\nHello');
     expect(md).toContain('---');
     expect(md).toContain('### Assistant\n\nWorld');
+  });
+
+  it('includes escaped attachment names in Markdown export and handles attachment-only messages', () => {
+    const names = extractShareableAttachmentNames(
+      'user',
+      '<attached-file path="/tmp/a_b[1].md">content</attached-file>\n<pasted-text label="- note *1*">hi</pasted-text>\n\nSummarize',
+    );
+    expect(names).toEqual(['/tmp/a_b[1].md', '- note *1*']);
+    expect(escapeMarkdownAttachmentName('- note *1*')).toBe('\\- note \\*1\\*');
+    expect(escapeMarkdownAttachmentName('1. draft_[v2].md')).toBe('\\1. draft\\_\\[v2\\].md');
+
+    const md = formatMessagesAsMarkdown(
+      [
+        { id: 'u1', role: 'user', text: 'Summarize', attachmentNames: names },
+        { id: 'u2', role: 'user', text: '', attachmentNames: ['diagram.png'] },
+      ],
+      'Attachments Demo',
+    );
+    expect(md).toContain('Attachments: /tmp/a\\_b\\[1\\].md, \\- note \\*1\\*');
+    expect(md).toContain('### User\n\nAttachments: diagram.png');
+    expect(md).not.toContain('_(empty)_');
   });
 
   it('wraps ASCII and CJK lines by display width units', () => {

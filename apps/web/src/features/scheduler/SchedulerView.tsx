@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -23,6 +23,7 @@ import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { resolvePublicWebhookUrl } from '../../lib/enterpriseSync';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
+import { isStaleRunResponse } from './schedulerRunGuard';
 import { useI18n } from '../../i18n';
 import {
   UiEmptyState,
@@ -104,7 +105,11 @@ export function SchedulerView({
   const [viewTab, setViewTab] = useState<ViewTab>('tasks');
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selectedId;
+  const runsRequestSeqRef = useRef(0);
   const [runs, setRuns] = useState<ScheduleRunItem[]>([]);
+  const [runsError, setRunsError] = useState<string | null>(null);
   const [allRuns, setAllRuns] = useState<ScheduleRunItem[]>([]);
   const [readRunIds, setReadRunIds] = useState<Set<string>>(() => loadReadRunIds());
   const [capResult, setCapResult] = useState<CapabilityDecision | null>(null);
@@ -135,9 +140,34 @@ export function SchedulerView({
   const [capsInput, setCapsInput] = useState('github.read, sessions.dispatch');
   const [copiedWebhook, setCopiedWebhook] = useState(false);
 
+  const selectSchedule = useCallback((nextId: string | null) => {
+    if (nextId !== selectedIdRef.current) {
+      runsRequestSeqRef.current += 1;
+      setRuns([]);
+      setRunsError(null);
+      setCapResult(null);
+      setBriefExpanded(false);
+    }
+    selectedIdRef.current = nextId;
+    setSelectedId(nextId);
+  }, []);
+
   const loadRuns = useCallback(async (id: string) => {
-    const res = await apiRequest<ScheduleRunItem[]>(`/api/v1/schedules/${id}/runs`);
-    setRuns(Array.isArray(res) ? res : []);
+    const reqSeq = ++runsRequestSeqRef.current;
+    try {
+      const res = await apiRequest<ScheduleRunItem[]>(`/api/v1/schedules/${id}/runs`);
+      if (isStaleRunResponse(reqSeq, runsRequestSeqRef.current, id, selectedIdRef.current)) {
+        return;
+      }
+      setRuns(Array.isArray(res) ? res : []);
+      setRunsError(null);
+    } catch (err) {
+      if (isStaleRunResponse(reqSeq, runsRequestSeqRef.current, id, selectedIdRef.current)) {
+        return;
+      }
+      setRuns([]);
+      setRunsError(err instanceof Error ? err.message : String(err));
+    }
   }, []);
 
   const loadAllRuns = useCallback(async () => {
@@ -164,22 +194,24 @@ export function SchedulerView({
           selectedId && list.some((s) => s.id === selectedId)
             ? selectedId
             : (list[0]?.id ?? null);
-        setSelectedId(nextId);
+        selectSchedule(nextId);
         if (nextId) {
           await loadRuns(nextId);
         } else {
           setRuns([]);
+          setRunsError(null);
         }
       } catch {
         if (!silent) {
           setSchedules([]);
           setRuns([]);
+          setRunsError(null);
         }
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [loadAllRuns, loadRuns, selectedId],
+    [loadAllRuns, loadRuns, selectSchedule, selectedId],
   );
 
   useEffect(() => {
@@ -352,7 +384,7 @@ export function SchedulerView({
       });
       setCreateOpen(false);
       setEditingScheduleId(null);
-      setSelectedId(updated.id);
+      selectSchedule(updated.id);
       setNotice(t('scheduler.noticeUpdated', { name: updated.name }));
     } else {
       const created = await apiRequest<Schedule>('/api/v1/schedules', {
@@ -360,7 +392,7 @@ export function SchedulerView({
         body: JSON.stringify(payload),
       });
       setCreateOpen(false);
-      setSelectedId(created.id);
+      selectSchedule(created.id);
       setViewTab('tasks');
       setNotice(t('scheduler.noticeCreated', { name: created.name }));
     }
@@ -461,7 +493,7 @@ export function SchedulerView({
 
   const handleJumpToSchedule = (scheduleId: string) => {
     if (!liveScheduleIds.has(scheduleId)) return;
-    setSelectedId(scheduleId);
+    selectSchedule(scheduleId);
     setViewTab('tasks');
     void loadRuns(scheduleId);
   };
@@ -817,8 +849,7 @@ export function SchedulerView({
                       key={s.id}
                       type="button"
                       onClick={() => {
-                        setSelectedId(s.id);
-                        setCapResult(null);
+                        selectSchedule(s.id);
                         void loadRuns(s.id);
                       }}
                       className={`w-full cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-colors ${
@@ -1132,6 +1163,14 @@ export function SchedulerView({
                 </div>
 
                 {/* Run History List */}
+                {runsError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+                  >
+                    {runsError}
+                  </div>
+                )}
                 <SchedulerRunHistoryList
                   runs={runs}
                   readRunIds={readRunIds}

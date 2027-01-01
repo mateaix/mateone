@@ -163,13 +163,22 @@ function combineQueuedTurns(a: QueuedTurnEntry, b: QueuedTurnEntry): QueuedTurnE
   };
 }
 
+export function requeueFailedTurn(
+  currentQueue: QueuedTurnEntry[],
+  failedEntry: QueuedTurnEntry,
+): QueuedTurnEntry[] {
+  const withoutDup = currentQueue.filter((item) => item.id !== failedEntry.id);
+  return [failedEntry, ...withoutDup].slice(0, MAX_ENTRIES_PER_SESSION);
+}
+
 export function useTurnQueue(params: {
   sessionId: string | null;
   streaming: boolean;
   onAbortActiveStream: () => void;
-  onDispatchTurn: (entry: QueuedTurnEntry) => Promise<void> | void;
+  onDispatchTurn: (entry: QueuedTurnEntry) => Promise<boolean | void> | boolean | void;
+  onDispatchFailed?: (entry: QueuedTurnEntry, reason?: string) => void;
 }) {
-  const { sessionId, streaming, onAbortActiveStream, onDispatchTurn } = params;
+  const { sessionId, streaming, onAbortActiveStream, onDispatchTurn, onDispatchFailed } = params;
   const activeBucketKey = resolveQueueBucketKey(sessionId);
   const initialBucket = readSessionQueueBucket(sessionId);
   const [queue, setQueue] = useState<QueuedTurnEntry[]>(initialBucket.entries);
@@ -179,6 +188,8 @@ export function useTurnQueue(params: {
   const loadedKeyRef = useRef<string>(activeBucketKey);
   const onDispatchRef = useRef(onDispatchTurn);
   onDispatchRef.current = onDispatchTurn;
+  const onDispatchFailedRef = useRef(onDispatchFailed);
+  onDispatchFailedRef.current = onDispatchFailed;
 
   // Restore persisted queue bucket on session switch instead of discarding queued turns
   useEffect(() => {
@@ -341,11 +352,38 @@ export function useTurnQueue(params: {
     dispatchingRef.current = true;
     setQueue(rest);
     writeSessionQueueBucket(dispatchForSessionId, { entries: rest, held: queueHeld });
-    Promise.resolve(onDispatchRef.current(next)).finally(() => {
+    const handlePreDispatchFailure = (reason?: string) => {
       if (activeSessionIdRef.current === dispatchForSessionId) {
-        dispatchingRef.current = false;
+        setQueue((prev) => {
+          const restored = requeueFailedTurn(prev, next);
+          writeSessionQueueBucket(dispatchForSessionId, { entries: restored, held: true });
+          return restored;
+        });
+        setQueueHeld(true);
+        onDispatchFailedRef.current?.(next, reason);
+      } else {
+        const persisted = readSessionQueueBucket(dispatchForSessionId);
+        writeSessionQueueBucket(dispatchForSessionId, {
+          entries: requeueFailedTurn(persisted.entries, next),
+          held: true,
+        });
       }
-    });
+    };
+    Promise.resolve()
+      .then(() => onDispatchRef.current(next))
+      .then((result) => {
+        if (result === false) {
+          handlePreDispatchFailure();
+        }
+      })
+      .catch((err) => {
+        handlePreDispatchFailure(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (activeSessionIdRef.current === dispatchForSessionId) {
+          dispatchingRef.current = false;
+        }
+      });
   }, [sessionId, streaming, queueHeld, queue]);
 
   return {

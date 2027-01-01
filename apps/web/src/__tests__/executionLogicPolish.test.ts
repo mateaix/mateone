@@ -4,6 +4,7 @@ import {
   clearSessionQueueBucket,
   migrateSessionQueueBucket,
   readSessionQueueBucket,
+  requeueFailedTurn,
   writeSessionQueueBucket,
 } from '../features/workspace/useTurnQueue';
 import { parseUsageBadge } from '../features/workspace/workspaceTypes';
@@ -91,5 +92,24 @@ describe('executionLogicPolish', () => {
     const plainGroupMeta = parseGroupMessageMeta(JSON.stringify({ engine: 'local-cli/codex', toolCount: 0 }));
     expect(plainGroupMeta.stopped).toBeUndefined();
     expect(plainGroupMeta.toolCount).toBeUndefined();
+  });
+
+  it('requeues failed turns at the front without duplicating and caps list size', () => {
+    const mk = (id: string) => ({
+      id,
+      text: `msg-${id}`,
+      chips: [],
+      quotedText: null,
+      createdAt: 1000,
+    });
+    const q = [mk('q2'), mk('q3')];
+    expect(requeueFailedTurn(q, mk('q1')).map((e) => e.id)).toEqual(['q1', 'q2', 'q3']);
+    // Deduplicates existing id and moves it to front
+    expect(requeueFailedTurn(q, mk('q3')).map((e) => e.id)).toEqual(['q3', 'q2']);
+    // Caps at MAX_ENTRIES_PER_SESSION (8)
+    const full = Array.from({ length: 8 }, (_, i) => mk(`e${i}`));
+    const capped = requeueFailedTurn(full, mk('retry'));
+    expect(capped).toHaveLength(8);
+    expect(capped[0].id).toBe('retry');
   });
 });

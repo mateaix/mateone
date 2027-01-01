@@ -344,6 +344,98 @@ function stripLargeBase64Fields(value: unknown): unknown {
   return value;
 }
 
+export function collapseCarriageReturnProgress(text: string): string {
+  if (!/\r(?!\n)/.test(text)) return text;
+  const lines = text.split('\n');
+  const lastIndex = lines.length - 1;
+  return lines
+    .map((line, index) => {
+      const crlf = index < lastIndex && line.endsWith('\r');
+      const body = crlf ? line.slice(0, -1) : line;
+      if (!body.includes('\r')) return line;
+      const parts = body.split('\r');
+      let latest = '';
+      for (let i = parts.length - 1; i >= 0; i -= 1) {
+        if (parts[i].length > 0) {
+          latest = parts[i];
+          break;
+        }
+      }
+      return crlf ? `${latest}\r` : latest;
+    })
+    .join('\n');
+}
+
+function clampHeadEnd(text: string, end: number): number {
+  let clamped = Math.max(0, Math.min(end, text.length));
+  if (clamped > 0 && clamped < text.length) {
+    const prev = text.charCodeAt(clamped - 1);
+    const next = text.charCodeAt(clamped);
+    if (prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      clamped -= 1;
+    }
+  }
+  return clamped;
+}
+
+function clampTailStart(text: string, start: number): number {
+  let clamped = Math.max(0, Math.min(start, text.length));
+  if (clamped > 0 && clamped < text.length) {
+    const prev = text.charCodeAt(clamped - 1);
+    const next = text.charCodeAt(clamped);
+    if (prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      clamped += 1;
+    }
+  }
+  return clamped;
+}
+
+function countNewlines(text: string, from: number, to: number): number {
+  let count = 0;
+  for (let i = from; i < to; i += 1) {
+    if (text.charCodeAt(i) === 10) count += 1;
+  }
+  return count;
+}
+
+export function truncateHeadTailText(
+  text: string,
+  maxChars = MAX_TOOL_OUTPUT_CHARS,
+): string {
+  const collapsed = collapseCarriageReturnProgress(text);
+  if (collapsed.length <= maxChars) return collapsed;
+
+  const markerReserve = 96;
+  const bodyBudget = Math.max(0, maxChars - markerReserve);
+  if (bodyBudget === 0) {
+    return `${collapsed.slice(0, clampHeadEnd(collapsed, maxChars))}\n...[truncated]`;
+  }
+
+  const headBudget = Math.floor(bodyBudget / 3);
+  const tailBudget = bodyBudget - headBudget;
+
+  let headEnd = clampHeadEnd(collapsed, headBudget);
+  const headNl = collapsed.lastIndexOf('\n', headEnd);
+  if (headNl >= Math.floor(headBudget / 2)) {
+    headEnd = headNl;
+  }
+
+  let tailStart = clampTailStart(
+    collapsed,
+    Math.max(headEnd, collapsed.length - tailBudget),
+  );
+  const snapLimit = Math.min(collapsed.length, tailStart + Math.floor(tailBudget / 2));
+  const tailNl = collapsed.indexOf('\n', tailStart);
+  if (tailNl !== -1 && tailNl < snapLimit) {
+    tailStart = tailNl + 1;
+  }
+  tailStart = Math.max(headEnd, Math.min(collapsed.length, tailStart));
+
+  const omittedChars = tailStart - headEnd;
+  const omittedLines = countNewlines(collapsed, headEnd, tailStart);
+  return `${collapsed.slice(0, headEnd)}\n\n... [${omittedLines} lines / ${omittedChars} chars truncated] ...\n\n${collapsed.slice(tailStart)}`;
+}
+
 export function sanitizeMcpToolOutput(raw: string): string {
   let text = raw;
   const trimmed = raw.trim();
@@ -355,10 +447,7 @@ export function sanitizeMcpToolOutput(raw: string): string {
       // keep raw text if not valid JSON
     }
   }
-  if (text.length > MAX_TOOL_OUTPUT_CHARS) {
-    return `${text.slice(0, MAX_TOOL_OUTPUT_CHARS)}\n...[truncated]`;
-  }
-  return text;
+  return truncateHeadTailText(text, MAX_TOOL_OUTPUT_CHARS);
 }
 
 export async function callLocalMcpTool(

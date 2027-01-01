@@ -59,6 +59,7 @@ import {
 } from '../models/magpieSource';
 import { buildDetectedCliModelMap } from './usageDisplay';
 import { useSessionBranching } from './sessionBranching';
+import { mergeSuggestionIntoDraft } from './suggestionDraftMerge';
 import { useReasoningEffort } from './ComposerEffortControl';
 import { PendingQueuePanel } from './PendingQueuePanel';
 import { TurnPermissionCard } from './TurnPermissionCard';
@@ -939,7 +940,7 @@ export function WorkspaceIdeView({
     pendingPermissions: eng.permissionCards,
     onSelectSession: selectSession,
   });
-  const sendStreamRef = useRef<((p?: string, c?: AttachedContextChip[], o?: Record<string, unknown>) => void) | null>(null);
+  const sendStreamRef = useRef<((p?: string, c?: AttachedContextChip[], o?: Record<string, unknown>) => Promise<boolean> | void) | null>(null);
   const sessionGoal = useSessionGoal({
     selectedId,
     activeHarness,
@@ -984,7 +985,7 @@ export function WorkspaceIdeView({
       goalOrigin?: 'goal' | 'user';
       goalDirectiveSystemPrompt?: string;
     },
-  ) => {
+  ): Promise<boolean> => {
     const rawInput = promptOverride ?? draft; const rawUserText = rawInput.trim();
     const activeChips = extraChips ?? attachedChips;
     if (activeChips.length > 0) lastTurnChipsRef.current = activeChips;
@@ -992,8 +993,8 @@ export function WorkspaceIdeView({
     const skipUserPersistence = Boolean(options?.skipUserPersistence);
     const activeSelection = options?.selectionOverride ?? modelSelection;
     const effectiveSelectedId = options?.sessionIdOverride !== undefined ? options.sessionIdOverride : (selectedIdRef.current ?? selectedId);
-    if ((!rawUserText && activeChips.length === 0 && !activeQuote?.trim()) || (streaming && !options?.failoverAttempted)) return;
-    if (!options?.trustBypass && !options?.failoverAttempted && !trustGate.checkOrPrompt({ promptOverride, extraChips, options })) return;
+    if ((!rawUserText && activeChips.length === 0 && !activeQuote?.trim()) || (streaming && !options?.failoverAttempted)) return false;
+    if (!options?.trustBypass && !options?.failoverAttempted && !trustGate.checkOrPrompt({ promptOverride, extraChips, options })) return false;
 
     const displayPrompt =
       rawUserText ||
@@ -1013,13 +1014,13 @@ export function WorkspaceIdeView({
       setSessionError(effectiveSelectedId, null);
     }
 
-    if (/^\/clear(?:\s+context)?$/i.test(rawUserText)) { handleContextResetCommand(effectiveSelectedId, detail?.messages ?? []); return; }
+    if (/^\/clear(?:\s+context)?$/i.test(rawUserText)) { handleContextResetCommand(effectiveSelectedId, detail?.messages ?? []); return true; }
     if (options?.goalOrigin !== 'goal') {
       const wfCmd = parseWorkflowSlashCommand(rawUserText);
       if (wfCmd) {
         setWorkflowRunnerQuery(wfCmd.query || undefined);
         setWorkflowRunnerOpen(true);
-        return;
+        return true;
       }
       const dbCmd = parseDbSlashCommand(rawUserText);
       if (dbCmd) {
@@ -1027,36 +1028,36 @@ export function WorkspaceIdeView({
           setDbDrawerTab('connections');
           setDbDrawerConnId(dbCmd.target);
           setDbDrawerOpen(true);
-          return;
+          return true;
         }
         if (dbCmd.action === 'inspect') {
           setDbDrawerTab('inspect');
           setDbDrawerConnId(dbCmd.target);
           setDbDrawerOpen(true);
-          return;
+          return true;
         }
         // dbCmd.action === 'query' falls through into AI agent chat with explicit @db hint
       }
       const goalCmd = parseGoalSlashCommand(rawUserText);
       if (goalCmd) {
-        if (goalCmd.action === 'open-dialog') { sessionGoal.openCreateDialog(); return; }
+        if (goalCmd.action === 'open-dialog') { sessionGoal.openCreateDialog(); return true; }
         if (goalCmd.action === 'list') {
           if (!(await tryStartConversationalSetup(rawInput, activeQuote))) {
             sessionGoal.openCreateDialog();
           }
-          return;
+          return true;
         }
-        if (goalCmd.action === 'set') { void sessionGoal.startGoal(goalCmd.objective); return; }
-        if (goalCmd.action === 'clear') { void sessionGoal.clearGoal(); return; }
-        if (goalCmd.action === 'pause') { void sessionGoal.pauseGoal(); return; }
-        if (goalCmd.action === 'resume') { void sessionGoal.resumeGoal(); return; }
+        if (goalCmd.action === 'set') { void sessionGoal.startGoal(goalCmd.objective); return true; }
+        if (goalCmd.action === 'clear') { void sessionGoal.clearGoal(); return true; }
+        if (goalCmd.action === 'pause') { void sessionGoal.pauseGoal(); return true; }
+        if (goalCmd.action === 'resume') { void sessionGoal.resumeGoal(); return true; }
       } else {
         sessionGoal.cancelContinuationTimer();
       }
     }
     const canTrySetup = options?.goalOrigin !== 'goal' && activeChips.length === 0 && (!activeQuote || rawUserText.startsWith('/') || rawUserText.startsWith('>'));
     if (canTrySetup && (await tryStartConversationalSetup(rawInput, activeQuote))) {
-      return;
+      return true;
     }
 
     userPinnedBottomRef.current = true;
@@ -1257,7 +1258,7 @@ export function WorkspaceIdeView({
         arenaHandleRef.current = handle;
         await dispatchDualOrDebate({ targetSessionId, displayPrompt, composedPrompt, signal: handle.abortController.signal, leftSpec: dualSpecs[0], rightSpec: dualSpecs[1] });
         turnCompleted = true;
-        return;
+        return true;
       }
 
       let effectiveSkipUserPersistence = skipUserPersistence;
@@ -1320,7 +1321,7 @@ export function WorkspaceIdeView({
             flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail: applyTurnDetail, resetStreamingState: handle.finish, onSessionsMutated,
           });
           turnCompleted = true;
-          return;
+          return true;
         } catch (cliErr) {
           const canBridgeFallback =
             magpieTarget?.mode === 'cli' &&
@@ -1347,7 +1348,7 @@ export function WorkspaceIdeView({
         });
         if (handled) {
           turnCompleted = true;
-          return;
+          return true;
         }
       }
 
@@ -1370,7 +1371,7 @@ export function WorkspaceIdeView({
         });
         if (handled) {
           turnCompleted = true;
-          return;
+          return true;
         }
       }
 
@@ -1412,8 +1413,7 @@ export function WorkspaceIdeView({
         handle.finish();
         handleModelSelectionChange(nextRoute.value);
         setSessionError(activeTargetSessionId, t('ws.failover.autoSwitched', { from: describeSelectionLabel(activeSelection), to: nextRoute.label }));
-        await handleSendStream(rawUserText, activeChips, { skipUserPersistence: true, priorMessagesOverride: resolvedPriorMessages, quoteOverride: activeQuote, selectionOverride: nextRoute.value, failoverAttempted: true, sessionIdOverride: activeTargetSessionId, goalOrigin: options?.goalOrigin, goalDirectiveSystemPrompt: options?.goalDirectiveSystemPrompt });
-        return;
+        return handleSendStream(rawUserText, activeChips, { skipUserPersistence: true, priorMessagesOverride: resolvedPriorMessages, quoteOverride: activeQuote, selectionOverride: nextRoute.value, failoverAttempted: true, sessionIdOverride: activeTargetSessionId, goalOrigin: options?.goalOrigin, goalDirectiveSystemPrompt: options?.goalDirectiveSystemPrompt });
       }
       if ((e as Error).name !== 'AbortError') {
         if (!activeTargetSessionId && !promptOverride) { setDraft(rawInput); setAttachedChips(activeChips); setQuotedText(activeQuote); }
@@ -1425,51 +1425,53 @@ export function WorkspaceIdeView({
         void fetchSessionDetail(activeTargetSessionId).then(applySessionDetail).catch(() => {});
       }
     } finally {
-      if (didAutoFailover) return;
-      clearInFlightTurn(activeTargetSessionId);
-      setAutoResumeNotice(null);
-      if (turnCompleted && !turnFailed && options?.failoverAttempted) setSessionError(activeTargetSessionId, null);
-      handle.finish();
-      if (activeTargetSessionId && shouldMarkSessionUnreadOnFinish(activeTargetSessionId, selectedIdRef.current)) {
-        if (turnCompleted) markSessionUnread(activeTargetSessionId, 'completed');
-        else if (turnFailed) markSessionUnread(activeTargetSessionId, 'error');
-      }
-      if (turnCompleted || turnFailed) {
-        notifyTurnOutcome({ sessionId: activeTargetSessionId, title: sessionTitle, outcome: turnCompleted ? 'completed' : 'error', errorMessage: turnFailed ? turnErrorMsg : undefined });
-      }
-      if (turnCompleted && !turnFailed && injectedMemoryIds.length > 0) {
-        void recordTurnMemoryFeedback(injectedMemoryIds, memoryApi.recordFeedback);
-      }
-      if (activeTargetSessionId) {
-        const applied = latestTurnDetail ?? lastAppliedDetailRef.current;
-        const lastAssistant =
-          applied && applied.session.session.id === activeTargetSessionId
-            ? [...applied.messages].reverse().find((m) => m.role === 'assistant')
-            : undefined;
-        let tokensThisTurn = 0;
-        if (lastAssistant?.usageJson) {
-          try {
-            const parsed = JSON.parse(lastAssistant.usageJson) as {
-              inputTokens?: number;
-              outputTokens?: number;
-            };
-            tokensThisTurn = (Number(parsed.inputTokens) || 0) + (Number(parsed.outputTokens) || 0);
-          } catch {
-            // ignore malformed usage json
-          }
+      if (!didAutoFailover) {
+        clearInFlightTurn(activeTargetSessionId);
+        setAutoResumeNotice(null);
+        if (turnCompleted && !turnFailed && options?.failoverAttempted) setSessionError(activeTargetSessionId, null);
+        handle.finish();
+        if (activeTargetSessionId && shouldMarkSessionUnreadOnFinish(activeTargetSessionId, selectedIdRef.current)) {
+          if (turnCompleted) markSessionUnread(activeTargetSessionId, 'completed');
+          else if (turnFailed) markSessionUnread(activeTargetSessionId, 'error');
         }
-        void sessionGoal.onTurnFinished({
-          sessionId: activeTargetSessionId,
-          origin: options?.goalOrigin === 'goal' ? 'goal' : 'user',
-          assistantText: lastAssistant?.contentText ?? '',
-          sawToolUse: turnSawToolUse,
-          tokensThisTurn,
-          errored: turnFailed,
-          errorMessage: turnErrorMsg,
-          aborted: handle.abortController.signal.aborted,
-        });
+        if (turnCompleted || turnFailed) {
+          notifyTurnOutcome({ sessionId: activeTargetSessionId, title: sessionTitle, outcome: turnCompleted ? 'completed' : 'error', errorMessage: turnFailed ? turnErrorMsg : undefined });
+        }
+        if (turnCompleted && !turnFailed && injectedMemoryIds.length > 0) {
+          void recordTurnMemoryFeedback(injectedMemoryIds, memoryApi.recordFeedback);
+        }
+        if (activeTargetSessionId) {
+          const applied = latestTurnDetail ?? lastAppliedDetailRef.current;
+          const lastAssistant =
+            applied && applied.session.session.id === activeTargetSessionId
+              ? [...applied.messages].reverse().find((m) => m.role === 'assistant')
+              : undefined;
+          let tokensThisTurn = 0;
+          if (lastAssistant?.usageJson) {
+            try {
+              const parsed = JSON.parse(lastAssistant.usageJson) as {
+                inputTokens?: number;
+                outputTokens?: number;
+              };
+              tokensThisTurn = (Number(parsed.inputTokens) || 0) + (Number(parsed.outputTokens) || 0);
+            } catch {
+              // ignore malformed usage json
+            }
+          }
+          void sessionGoal.onTurnFinished({
+            sessionId: activeTargetSessionId,
+            origin: options?.goalOrigin === 'goal' ? 'goal' : 'user',
+            assistantText: lastAssistant?.contentText ?? '',
+            sawToolUse: turnSawToolUse,
+            tokensThisTurn,
+            errored: turnFailed,
+            errorMessage: turnErrorMsg,
+            aborted: handle.abortController.signal.aborted,
+          });
+        }
       }
     }
+    return true;
   };
   sendStreamRef.current = handleSendStream as typeof sendStreamRef.current;
 
@@ -1508,7 +1510,21 @@ export function WorkspaceIdeView({
     }, 0);
   }, []);
   const handleQuote = useCallback((text: string) => { setQuotedText(text.trim()); focusComposerAtEnd(draft); }, [draft, focusComposerAtEnd]);
-  const handleEditMessage = useCallback((text: string) => { setDraft(text); focusComposerAtEnd(text); }, [focusComposerAtEnd]);
+  const insertedSuggestionsRef = useRef<Set<string>>(new Set());
+  const handleEditMessage = useCallback(
+    (text: string, extras?: { quoteText?: string | null; chips?: AttachedContextChip[] }) => {
+      setDraft(text);
+      writeDraftStorage(selectedIdRef.current, text);
+      if (extras?.quoteText !== undefined) {
+        setQuotedText(extras.quoteText);
+      }
+      if (extras?.chips && extras.chips.length > 0) {
+        setAttachedChips(extras.chips);
+      }
+      focusComposerAtEnd(text);
+    },
+    [focusComposerAtEnd],
+  );
 
   const handleShareSession = useCallback(async () => {
     if (!selectedId) return;
@@ -1533,7 +1549,7 @@ export function WorkspaceIdeView({
   } = useWorkspacePaletteActions({
     draft, caretPos, setDraft, setCaretPos, setQuotedText, setAttachedChips, textareaRef,
     skills, bots, memories, mcpServers: skillMcp.mcpServers, liveMcpTools: skillMcp.liveMcpTools, liveMcpBaseUrl: skillMcp.liveMcpBaseUrl,
-    paletteFiles, workspaceRoot, activeHarness, selectSession, setInspectorOpen, setInspectorTab, handleHandoff, onOpenHandoffModal: () => setHandoffModalOpen(true), onOpenWorkflowRunner: (q) => { setWorkflowRunnerQuery(q); setWorkflowRunnerOpen(true); }, handleSendStream,
+    paletteFiles, workspaceRoot, activeHarness, selectSession, setInspectorOpen, setInspectorTab, handleHandoff, onOpenHandoffModal: () => setHandoffModalOpen(true), onOpenWorkflowRunner: (q) => { setWorkflowRunnerQuery(q); setWorkflowRunnerOpen(true); }, handleSendStream: async (p, c) => { await handleSendStream(p, c); },
   });
 
   triggerActiveRef.current = trigger.kind !== 'none';
@@ -1587,7 +1603,21 @@ export function WorkspaceIdeView({
   }, [handleAttachDroppedPaths, resolveDropZoneFromClientY]);
   const collabPanels = useWorkspaceCollabPanels();
   const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind, handleCommitInlineEdit } =
-    useSessionBranching({ selectedId, detail, streaming, locale, setDetail, selectSession, onRestoreDraft: handleEditMessage, onResendAfterRewind: (nextText, priorMessages) => handleSendStream(nextText, [], { priorMessagesOverride: priorMessages }), onSessionsMutated });
+    useSessionBranching({
+      selectedId,
+      detail,
+      streaming,
+      locale,
+      setDetail,
+      selectSession,
+      onRestoreDraft: handleEditMessage,
+      onResendAfterRewind: (nextText, priorMessages, extras) =>
+        handleSendStream(nextText, extras?.chips ?? [], {
+          priorMessagesOverride: priorMessages,
+          quoteOverride: extras?.quoteText,
+        }),
+      onSessionsMutated,
+    });
 
   const turnQueue = useTurnQueue({
     sessionId: selectedId,
@@ -1598,6 +1628,12 @@ export function WorkspaceIdeView({
     },
     onDispatchTurn: (entry) =>
       handleSendStream(entry.text, entry.chips, { quoteOverride: entry.quotedText }),
+    onDispatchFailed: (_entry, reason) => {
+      const baseMsg = isZh
+        ? '排队/插话消息未能交给执行引擎，已放回队列顶部并暂停自动发送'
+        : 'Queued/steered message was not delivered to the engine; restored to queue top and paused.';
+      setSessionError(selectedIdRef.current, reason ? `${baseMsg} (${reason})` : baseMsg);
+    },
   });
 
   const handleQueueWhileStreaming = useCallback(() => {
@@ -1714,6 +1750,7 @@ export function WorkspaceIdeView({
           quotedText,
         });
         setDraft('');
+        writeDraftStorage(selectedId, '');
         setCaretPos(0);
         setQuotedText(null);
         setAttachedChips([]);
@@ -1973,7 +2010,16 @@ export function WorkspaceIdeView({
             chatError={chatError}
             errorBannerNode={chatError ? renderChatErrorBanner(chatError) : null}
             visibleSuggestions={visibleSuggestions}
-            onPickSuggestion={(prompt) => void handleSendStream(prompt)}
+            onPickSuggestion={(prompt) => {
+              const merged = mergeSuggestionIntoDraft(draft, prompt, insertedSuggestionsRef.current);
+              if (merged.shouldAutoSend) {
+                void handleSendStream(merged.nextDraft);
+              } else {
+                setDraft(merged.nextDraft);
+                writeDraftStorage(selectedIdRef.current, merged.nextDraft);
+                focusComposerAtEnd(merged.nextDraft);
+              }
+            }}
             onFocusConnectCommand={() => {
               setDraft('/connect ');
               focusComposerAtEnd('/connect ');
@@ -2204,9 +2250,10 @@ export function WorkspaceIdeView({
             workspaceRoot={workspaceRoot}
             initialQuery={workflowRunnerQuery}
             onHandoffToChat={(prompt) => {
-              setDraft(prompt);
-              writeDraftStorage(selectedIdRef.current, prompt);
-              focusComposerAtEnd(prompt);
+              const merged = mergeSuggestionIntoDraft(draft, prompt, insertedSuggestionsRef.current);
+              setDraft(merged.nextDraft);
+              writeDraftStorage(selectedIdRef.current, merged.nextDraft);
+              focusComposerAtEnd(merged.nextDraft);
             }}
           />
         </Suspense>

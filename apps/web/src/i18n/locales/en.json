@@ -4882,5 +4882,12 @@
   "sidebar.goalWaiting": "Waiting",
   "sidebar.goalBackoff": "Retry",
   "sidebar.goalBlocked": "Blocked",
-  "goal.reason.budgetLowered": "Budget lowered below current usage; paused active turn"
+  "goal.reason.budgetLowered": "Budget lowered below current usage; paused active turn",
+  "goal.milestone.complete": "Goal completed",
+  "goal.milestone.blocked": "Goal blocked",
+  "goal.milestone.budgetLimited": "Goal budget reached",
+  "goal.milestone.objectiveUpdated": "Objective updated",
+  "goal.milestone.compactionStorm": "Compaction storm stopped",
+  "goal.history.toggle": "Turn history",
+  "goal.history.empty": "No completed turns recorded yet"
 }

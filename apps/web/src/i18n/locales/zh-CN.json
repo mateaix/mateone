@@ -4882,5 +4882,12 @@
   "sidebar.goalWaiting": "待唤醒",
   "sidebar.goalBackoff": "退避中",
   "sidebar.goalBlocked": "已阻断",
-  "goal.reason.budgetLowered": "预算上限已下调至当前用量以下，已停止本轮"
+  "goal.reason.budgetLowered": "预算上限已下调至当前用量以下，已停止本轮",
+  "goal.milestone.complete": "目标已完成",
+  "goal.milestone.blocked": "目标已阻塞",
+  "goal.milestone.budgetLimited": "已达预算上限",
+  "goal.milestone.objectiveUpdated": "目标已更新",
+  "goal.milestone.compactionStorm": "连续压缩已熔断",
+  "goal.history.toggle": "轮次历史",
+  "goal.history.empty": "暂无已记录的轮次"
 }

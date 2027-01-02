@@ -33,7 +33,7 @@ import {
   sliceMessagesAfterReset,
 } from '../bots/companionUxStore';
 import { extractLatestClarificationCard } from './askUserQuestionParser';
-import { createTurnStopRegistry } from './turnEndClassifier';
+import { classifyTurnEnd, createTurnStopRegistry } from './turnEndClassifier';
 import { buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
 const SessionHandoffModal = lazy(() =>
@@ -1775,6 +1775,13 @@ export function WorkspaceIdeView({
           if (tokensThisTurn > 0) {
             getCompactionStormTracker(activeTargetSessionId).recordOutputTokens(tokensThisTurn);
           }
+          const turnEnd = classifyTurnEnd({
+            completed: turnCompleted,
+            interrupted: turnInterrupted,
+            unloading: isAppUnloadingRef.current,
+            stopTrigger,
+            errorMessage: turnErrorMsg || null,
+          });
           void sessionGoal.onTurnFinished({
             sessionId: activeTargetSessionId,
             origin: options?.goalOrigin === 'goal' ? 'goal' : 'user',
@@ -1784,6 +1791,8 @@ export function WorkspaceIdeView({
             errored: turnFailed,
             errorMessage: turnErrorMsg,
             aborted: handle.abortController.signal.aborted,
+            turnEndOutcome: turnEnd.outcome,
+            turnEndTrigger: turnEnd.trigger,
           });
         }
       }

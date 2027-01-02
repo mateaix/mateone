@@ -4882,5 +4882,12 @@
   "sidebar.goalWaiting": "Espera",
   "sidebar.goalBackoff": "Reint.",
   "sidebar.goalBlocked": "Bloq.",
-  "goal.reason.budgetLowered": "El presupuesto bajó del uso actual; turno detenido"
+  "goal.reason.budgetLowered": "El presupuesto bajó del uso actual; turno detenido",
+  "goal.milestone.complete": "Objetivo completado",
+  "goal.milestone.blocked": "Objetivo bloqueado",
+  "goal.milestone.budgetLimited": "Presupuesto alcanzado",
+  "goal.milestone.objectiveUpdated": "Objetivo actualizado",
+  "goal.milestone.compactionStorm": "Detenido por compactación repetida",
+  "goal.history.toggle": "Historial de turnos",
+  "goal.history.empty": "Aún no hay turnos registrados"
 }

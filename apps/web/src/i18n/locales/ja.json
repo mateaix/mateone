@@ -4882,5 +4882,12 @@
   "sidebar.goalWaiting": "待機",
   "sidebar.goalBackoff": "再試行待",
   "sidebar.goalBlocked": "停止",
-  "goal.reason.budgetLowered": "予算上限が現在の使用量を下回ったため停止しました"
+  "goal.reason.budgetLowered": "予算上限が現在の使用量を下回ったため停止しました",
+  "goal.milestone.complete": "目標を達成",
+  "goal.milestone.blocked": "目標が停止",
+  "goal.milestone.budgetLimited": "予算上限に到達",
+  "goal.milestone.objectiveUpdated": "目標を更新",
+  "goal.milestone.compactionStorm": "連続圧縮で停止",
+  "goal.history.toggle": "ターン履歴",
+  "goal.history.empty": "記録されたターンはまだありません"
 }

@@ -58,6 +58,12 @@ import {
   clearSessionInterrupted,
 } from './useStreamBuffer';
 import { getCompactionStormTracker } from './compactionStormGuard';
+import {
+  GOAL_MILESTONES_UPDATED_EVENT,
+  dismissGoalMilestone,
+  listGoalMilestones,
+  type GoalMilestoneKind,
+} from './goalMilestoneStore';
 import { getImeGuardState, isImeKeyEvent } from './imeGuard';
 import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
@@ -250,6 +256,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const [resetTick, setResetTick] = useState(0);
   const [bookmarkTick, setBookmarkTick] = useState(0);
   const [compactionTick, setCompactionTick] = useState(0);
+  const [milestoneTick, setMilestoneTick] = useState(0);
   const [compacting, setCompacting] = useState(false);
   const compactingRef = useRef(false);
   const compactTimerRef = useRef<number | null>(null);
@@ -425,6 +432,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     const bump = () => setResetTick((n) => n + 1);
     const bumpBookmarks = () => setBookmarkTick((n) => n + 1);
     const bumpCompaction = () => setCompactionTick((n) => n + 1);
+    const bumpMilestones = () => setMilestoneTick((n) => n + 1);
     const onClearEvent = () => {
       if (selectedId && persistedMessages.length > 0) {
         handleContextResetCommand(selectedId, persistedMessages);
@@ -489,6 +497,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     window.addEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
     window.addEventListener(MESSAGE_BOOKMARKS_UPDATED_EVENT, bumpBookmarks);
     window.addEventListener(CONTEXT_COMPACTION_UPDATED_EVENT, bumpCompaction);
+    window.addEventListener(GOAL_MILESTONES_UPDATED_EVENT, bumpMilestones);
     window.addEventListener('mateone:trigger-context-clear', onClearEvent);
     window.addEventListener(TRIGGER_CONTEXT_COMPACT_EVENT, onCompactEvent);
     const onQuickSend = (ev: Event) => {
@@ -503,6 +512,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       window.removeEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
       window.removeEventListener(MESSAGE_BOOKMARKS_UPDATED_EVENT, bumpBookmarks);
       window.removeEventListener(CONTEXT_COMPACTION_UPDATED_EVENT, bumpCompaction);
+      window.removeEventListener(GOAL_MILESTONES_UPDATED_EVENT, bumpMilestones);
       window.removeEventListener('mateone:trigger-context-clear', onClearEvent);
       window.removeEventListener(TRIGGER_CONTEXT_COMPACT_EVENT, onCompactEvent);
       window.removeEventListener('mateone:chat-quick-send', onQuickSend);
@@ -595,6 +605,21 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     void compactionTick;
     return getSessionCompaction(selectedId);
   }, [selectedId, compactionTick]);
+
+  const goalMilestones = useMemo(() => {
+    void milestoneTick;
+    return listGoalMilestones(selectedId);
+  }, [selectedId, milestoneTick]);
+
+  const milestoneLabel = (kind: GoalMilestoneKind): string => {
+    if (kind === 'complete') return t('goal.milestone.complete');
+    if (kind === 'blocked') return t('goal.milestone.blocked');
+    if (kind === 'budgetLimited') return t('goal.milestone.budgetLimited');
+    if (kind === 'objective_updated') return t('goal.milestone.objectiveUpdated');
+    if (kind === 'compaction_storm') return t('goal.milestone.compactionStorm');
+    if (kind === 'paused') return t('goal.status.paused');
+    return t('goal.status.active');
+  };
 
   const copyMessageAnchorLink = (messageId: string) => {
     const url = `${window.location.origin}${window.location.pathname}${window.location.search}#msg=${encodeURIComponent(messageId)}`;
@@ -1385,6 +1410,71 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               !persistedMessages.some((pm) => pm.id === compaction.afterMessageId) &&
               renderCompactionCard()}
             {contextReset && !resetAfterIdFound && renderContextResetDivider()}
+
+            {goalMilestones.length > 0 && selectedId && (
+              <div className="my-2 space-y-1.5">
+                {goalMilestones.map((ms) => {
+                  const isGood = ms.kind === 'complete';
+                  const isWarn =
+                    ms.kind === 'blocked' ||
+                    ms.kind === 'budgetLimited' ||
+                    ms.kind === 'compaction_storm';
+                  const border = isGood
+                    ? 'rgba(22,163,74,0.3)'
+                    : isWarn
+                      ? 'rgba(220,38,38,0.28)'
+                      : 'var(--mo-border-default)';
+                  const bg = isGood
+                    ? 'rgba(22,163,74,0.06)'
+                    : isWarn
+                      ? 'rgba(220,38,38,0.05)'
+                      : 'var(--mo-bg-elevated)';
+                  const color = isGood
+                    ? '#16a34a'
+                    : isWarn
+                      ? '#dc2626'
+                      : 'var(--mo-fg-secondary)';
+                  return (
+                    <div
+                      key={ms.id}
+                      data-testid="goal-milestone-card"
+                      className="flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px]"
+                      style={{ borderColor: border, backgroundColor: bg }}
+                    >
+                      <span className="shrink-0 font-medium" style={{ color }}>
+                        {milestoneLabel(ms.kind)}
+                      </span>
+                      <span
+                        className="min-w-0 flex-1 truncate"
+                        style={{ color: 'var(--mo-fg-primary)' }}
+                        title={ms.objective}
+                      >
+                        {ms.objective}
+                      </span>
+                      {(ms.turnsUsed > 0 || ms.tokensUsed > 0) && (
+                        <span
+                          className="shrink-0 font-mono text-[10px] tabular-nums"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                        >
+                          {ms.turnsUsed > 0 ? `#${ms.turnsUsed}` : ''}
+                          {ms.turnsUsed > 0 && ms.tokensUsed > 0 ? ' · ' : ''}
+                          {ms.tokensUsed > 0 ? formatCompactTokens(ms.tokensUsed) : ''}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={t('goal.actions.dismiss')}
+                        onClick={() => dismissGoalMilestone(selectedId, ms.id)}
+                        className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {arenaState && (
               <WorkspaceArenaCard

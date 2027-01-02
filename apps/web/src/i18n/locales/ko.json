@@ -4882,5 +4882,12 @@
   "sidebar.goalWaiting": "대기",
   "sidebar.goalBackoff": "재시도",
   "sidebar.goalBlocked": "차단됨",
-  "goal.reason.budgetLowered": "예산 한도가 현재 사용량보다 낮아져 중지되었습니다"
+  "goal.reason.budgetLowered": "예산 한도가 현재 사용량보다 낮아져 중지되었습니다",
+  "goal.milestone.complete": "목표 완료",
+  "goal.milestone.blocked": "목표 차단됨",
+  "goal.milestone.budgetLimited": "예산 한도 도달",
+  "goal.milestone.objectiveUpdated": "목표 수정됨",
+  "goal.milestone.compactionStorm": "연속 압축으로 중지됨",
+  "goal.history.toggle": "턴 기록",
+  "goal.history.empty": "기록된 턴이 아직 없습니다"
 }

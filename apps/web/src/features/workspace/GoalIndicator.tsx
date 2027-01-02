@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  History,
   Pause,
   Play,
   SquarePen,
@@ -10,6 +13,10 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { SessionGoalRecord } from './goalApi';
+import {
+  GOAL_ATTEMPT_LEDGER_UPDATED_EVENT,
+  listGoalTurnHistory,
+} from './goalAttemptLedger';
 import {
   BUDGET_TOKENS_REASON,
   BUDGET_TURNS_REASON,
@@ -66,6 +73,8 @@ export function GoalIndicator({
     goal?.status === 'usageLimited';
 
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [historyTick, setHistoryTick] = useState(0);
   const isBackoff = goal?.status === 'usageLimited' && goal.usageResetAt != null;
   useEffect(() => {
     if (!isRunning && !isBackoff) return;
@@ -74,7 +83,16 @@ export function GoalIndicator({
     return () => window.clearInterval(id);
   }, [isRunning, isBackoff]);
 
+  useEffect(() => {
+    const bump = () => setHistoryTick((n) => n + 1);
+    window.addEventListener(GOAL_ATTEMPT_LEDGER_UPDATED_EVENT, bump);
+    return () => window.removeEventListener(GOAL_ATTEMPT_LEDGER_UPDATED_EVENT, bump);
+  }, []);
+
   if (!goal) return null;
+
+  void historyTick;
+  const turnHistory = historyExpanded ? listGoalTurnHistory(goal.id) : [];
 
   const isCapacityBackoff =
     goal.status === 'usageLimited' && goal.lastReason === CAPACITY_OVERLOAD_REASON;
@@ -233,6 +251,23 @@ export function GoalIndicator({
         )}
 
         <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            data-testid="goal-turn-history-toggle"
+            onClick={() => setHistoryExpanded((prev) => !prev)}
+            title={t('goal.history.toggle')}
+            aria-label={t('goal.history.toggle')}
+            aria-expanded={historyExpanded}
+            className="mo-hover inline-flex h-5 cursor-pointer items-center gap-0.5 rounded-md px-1"
+            style={{ color: 'var(--mo-fg-secondary)' }}
+          >
+            <History className="h-3 w-3" />
+            {historyExpanded ? (
+              <ChevronDown className="h-2.5 w-2.5" />
+            ) : (
+              <ChevronRight className="h-2.5 w-2.5" />
+            )}
+          </button>
           {!isComplete && (
             <button
               type="button"
@@ -326,6 +361,47 @@ export function GoalIndicator({
               ? t('goal.hint.raiseBudgetOrResume')
               : t('goal.hint.replyOrResume')}
           </span>
+        </div>
+      )}
+
+      {historyExpanded && (
+        <div
+          data-testid="goal-turn-history-panel"
+          className="max-h-36 space-y-1 overflow-y-auto rounded-lg border px-2.5 py-1.5 text-[11px]"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-surface)',
+            color: 'var(--mo-fg-secondary)',
+          }}
+        >
+          {turnHistory.length === 0 ? (
+            <div style={{ color: 'var(--mo-fg-muted)' }}>{t('goal.history.empty')}</div>
+          ) : (
+            [...turnHistory].reverse().map((entry) => {
+              const label = entry.trigger
+                ? `${entry.outcome} (${entry.trigger})`
+                : entry.outcome;
+              const tokSuffix =
+                entry.tokensUsed > 0 ? ` · ${formatCompactTokens(entry.tokensUsed)} tok` : '';
+              return (
+                <div
+                  key={entry.id}
+                  data-testid="goal-turn-history-entry"
+                  className="flex items-center justify-between gap-2 font-mono text-[10.5px]"
+                >
+                  <span className="truncate">
+                    #{entry.turnNumber} · {label}
+                    {tokSuffix}
+                  </span>
+                  {entry.verdictStatus && (
+                    <span className="shrink-0" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {entry.verdictStatus}
+                    </span>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       )}
     </div>

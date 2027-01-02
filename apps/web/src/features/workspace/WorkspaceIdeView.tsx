@@ -130,6 +130,7 @@ import {
   shouldPrependGoalInactiveNote,
 } from './goalProtocol';
 import { useSessionGoal } from './useSessionGoal';
+import { getCompactionStormTracker } from './compactionStormGuard';
 import {
   buildModelSourceOptions,
   reconcileLocalModelSelectionPure,
@@ -1303,6 +1304,11 @@ export function WorkspaceIdeView({
     const onTurnToolCall = (tc: Parameters<typeof handle.upsertTool>[0]) => {
       turnSawToolUse = true;
       handle.upsertTool(tc);
+      if (activeTargetSessionId) {
+        getCompactionStormTracker(activeTargetSessionId).recordToolWork(
+          `${tc.toolName}:${(tc.inputPreview ?? '').slice(0, 100)}`,
+        );
+      }
       flushLiveCheckpoint(
         activeTargetSessionId,
         `Executed tool ${tc.toolName}: ${(tc.inputPreview ?? '').slice(0, 140)}`,
@@ -1762,6 +1768,9 @@ export function WorkspaceIdeView({
               // ignore malformed usage json
             }
           }
+          if (tokensThisTurn > 0) {
+            getCompactionStormTracker(activeTargetSessionId).recordOutputTokens(tokensThisTurn);
+          }
           void sessionGoal.onTurnFinished({
             sessionId: activeTargetSessionId,
             origin: options?.goalOrigin === 'goal' ? 'goal' : 'user',
@@ -1778,6 +1787,17 @@ export function WorkspaceIdeView({
     return true;
   };
   sendStreamRef.current = handleSendStream as typeof sendStreamRef.current;
+
+  useEffect(() => {
+    const onStorm = (ev: Event) => {
+      const sid = (ev as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
+      if (sid) {
+        void sessionGoal.onCompactionStorm?.(sid);
+      }
+    };
+    window.addEventListener('mateone:compaction-storm', onStorm);
+    return () => window.removeEventListener('mateone:compaction-storm', onStorm);
+  }, [sessionGoal.onCompactionStorm]);
 
   const handleRegenerateMessage = async (
     assistantMsg: SessionMessage,

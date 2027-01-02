@@ -4876,5 +4876,10 @@
   "contextRing.compactingBtn": "圧縮中…",
   "contextRing.compactingBanner": "会話コンテキストを圧縮しています…",
   "contextRing.savedBadge": "{saved} tok 節約 ({percent}%)",
-  "lightbox.loadingImage": "高解像度画像を読み込み中…"
+  "lightbox.loadingImage": "高解像度画像を読み込み中…",
+  "goal.reason.compactionStorm": "連続圧縮で進展や容量解放がなく自動停止しました",
+  "sidebar.goalRunning": "目標中",
+  "sidebar.goalWaiting": "待機",
+  "sidebar.goalBackoff": "再試行待",
+  "sidebar.goalBlocked": "停止"
 }

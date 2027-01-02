@@ -4876,5 +4876,10 @@
   "contextRing.compactingBtn": "Compacting…",
   "contextRing.compactingBanner": "Compacting conversation context…",
   "contextRing.savedBadge": "Saved {saved} tok ({percent}%)",
-  "lightbox.loadingImage": "Loading full image…"
+  "lightbox.loadingImage": "Loading full image…",
+  "goal.reason.compactionStorm": "Repeated compactions made no progress or reclaimed context; paused automatically",
+  "sidebar.goalRunning": "Goal",
+  "sidebar.goalWaiting": "Waiting",
+  "sidebar.goalBackoff": "Retry",
+  "sidebar.goalBlocked": "Blocked"
 }

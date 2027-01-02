@@ -16,7 +16,18 @@ import {
   exceedsGoalBudget,
   parseGoalVerdict,
 } from './goalProtocol';
-import { DEFAULT_WAITING_RECHECK_MS, NETWORK_OUTAGE_REASON } from './goalRecovery';
+import { COMPACTION_STORM_REASON } from './compactionStormGuard';
+import {
+  GOAL_RUNTIME_CHANGED_EVENT,
+  cancelGoalTimersForSession,
+  getTrackedGoalForSession,
+  hasScheduledGoalContinuation,
+  removeTrackedGoal,
+  scheduleSessionGoalContinuation,
+  scheduleSessionGoalRecovery,
+  scheduleSessionGoalWaitingRecheck,
+  upsertTrackedGoal,
+} from './goalRuntimeManager';
 import type { SessionView } from './workspaceTypes';
 
 const CONTINUATION_DEBOUNCE_MS = 350;
@@ -49,20 +60,21 @@ export function useSessionGoal({
   onEnsureSessionSelected,
   onDispatchGoalTurn,
 }: UseSessionGoalParams) {
-  const [goal, setGoal] = useState<SessionGoalRecord | null>(null);
+  const [goal, setGoal] = useState<SessionGoalRecord | null>(() =>
+    getTrackedGoalForSession(selectedId),
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'create' | 'edit'>('create');
   const [dialogInitialObjective, setDialogInitialObjective] = useState('');
-  const [hasScheduledTimer, setHasScheduledTimer] = useState(false);
+  const [hasScheduledTimer, setHasScheduledTimer] = useState(() =>
+    hasScheduledGoalContinuation(selectedId),
+  );
 
-  const goalRef = useRef<SessionGoalRecord | null>(null);
+  const goalRef = useRef<SessionGoalRecord | null>(goal);
   goalRef.current = goal;
   const selectedIdRef = useRef<string | null>(selectedId);
   selectedIdRef.current = selectedId;
   const loadSeqRef = useRef(0);
-  const continuationTimerRef = useRef<number | null>(null);
-  const recoveryTimerRef = useRef<number | null>(null);
-  const waitingTimerRef = useRef<number | null>(null);
   const dispatchRef = useRef(onDispatchGoalTurn);
   dispatchRef.current = onDispatchGoalTurn;
   const streamingRef = useRef(streaming);
@@ -70,168 +82,169 @@ export function useSessionGoal({
   const bootResumedGoalIdsRef = useRef<Set<string>>(new Set());
 
   const cancelContinuationTimer = useCallback(() => {
-    if (continuationTimerRef.current != null) {
-      window.clearTimeout(continuationTimerRef.current);
-      continuationTimerRef.current = null;
-      setHasScheduledTimer(false);
-    }
+    const sid = goalRef.current?.sessionId ?? selectedIdRef.current;
+    cancelGoalTimersForSession(sid, 'continuation');
+    setHasScheduledTimer(false);
   }, []);
 
-  const cancelAllTimers = useCallback(() => {
-    cancelContinuationTimer();
-    if (recoveryTimerRef.current != null) {
-      window.clearTimeout(recoveryTimerRef.current);
-      recoveryTimerRef.current = null;
-    }
-    if (waitingTimerRef.current != null) {
-      window.clearTimeout(waitingTimerRef.current);
-      waitingTimerRef.current = null;
-    }
-  }, [cancelContinuationTimer]);
-
-  useEffect(() => {
-    return () => {
-      cancelAllTimers();
-    };
-  }, [cancelAllTimers]);
-
-  // Auto-recovery timer for usageLimited (rate limit / overload / network outage)
-  useEffect(() => {
-    if (recoveryTimerRef.current != null) {
-      window.clearTimeout(recoveryTimerRef.current);
-      recoveryTimerRef.current = null;
-    }
-    if (!goal || goal.status !== 'usageLimited' || !goal.sessionId) return;
-    const targetId = goal.id;
-    const targetSid = goal.sessionId;
-    const delayMs =
-      goal.usageResetAt != null
-        ? Math.max(1_000, Math.min(6 * 60 * 60 * 1000, goal.usageResetAt - Date.now()))
-        : 60_000;
-
-    const triggerRecovery = () => {
-      const current = goalRef.current;
-      if (!current || current.id !== targetId || current.status !== 'usageLimited') return;
-      if (selectedIdRef.current !== targetSid) return;
-      void updateSessionGoal(current.id, {
-        status: 'active',
-        usageResetAt: null,
-        waitingSince: null,
-      })
-        .then((updated) => {
-          if (goalRef.current?.id !== updated.id) return;
-          loadSeqRef.current += 1;
-          goalRef.current = updated;
-          setGoal(updated);
-          const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
-            turnNumber: updated.turnsUsed + 1,
-            lastReason: updated.lastReason,
-          });
-          const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
-            lastReason: updated.lastReason,
-          });
-          dispatchRef.current(userPrompt, targetSid, sysDirective);
-        })
-        .catch(() => {
-          // keep usageLimited state for manual resume or next online event
-        });
-    };
-
-    recoveryTimerRef.current = window.setTimeout(() => {
-      recoveryTimerRef.current = null;
-      triggerRecovery();
-    }, delayMs);
-
-    const onOnline =
-      goal.lastReason === NETWORK_OUTAGE_REASON
-        ? () => {
-            if (recoveryTimerRef.current != null) {
-              window.clearTimeout(recoveryTimerRef.current);
-            }
-            recoveryTimerRef.current = window.setTimeout(() => {
-              recoveryTimerRef.current = null;
-              triggerRecovery();
-            }, 1_500);
-          }
-        : null;
-    if (onOnline) {
-      window.addEventListener('online', onOnline);
-    }
-
-    return () => {
-      if (recoveryTimerRef.current != null) {
-        window.clearTimeout(recoveryTimerRef.current);
-        recoveryTimerRef.current = null;
-      }
-      if (onOnline) {
-        window.removeEventListener('online', onOnline);
-      }
-    };
-  }, [goal?.id, goal?.status, goal?.usageResetAt, goal?.lastReason, goal?.sessionId]);
-
-  // 30-minute safety-net recheck timer for goals parked in active + waiting
-  useEffect(() => {
-    if (waitingTimerRef.current != null) {
-      window.clearTimeout(waitingTimerRef.current);
-      waitingTimerRef.current = null;
-    }
-    if (!goal || goal.status !== 'active' || goal.waitingSince == null || !goal.sessionId) return;
-    const targetId = goal.id;
-    const targetSid = goal.sessionId;
-    const elapsedWaiting = Math.max(0, Date.now() - goal.waitingSince);
-    const delayMs = Math.max(1_000, DEFAULT_WAITING_RECHECK_MS - elapsedWaiting);
-
-    waitingTimerRef.current = window.setTimeout(() => {
-      waitingTimerRef.current = null;
-      const current = goalRef.current;
-      if (!current || current.id !== targetId) return;
-      if (current.status !== 'active' || current.waitingSince == null) return;
-      if (selectedIdRef.current !== targetSid) return;
-      void updateSessionGoal(current.id, { waitingSince: null })
-        .then((updated) => {
-          if (goalRef.current?.id !== updated.id) return;
-          loadSeqRef.current += 1;
-          goalRef.current = updated;
-          setGoal(updated);
-          const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
-            turnNumber: updated.turnsUsed + 1,
-            lastReason: 'Periodic safety-net check after waiting period',
-          });
-          const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
-            lastReason: 'Periodic safety-net check after waiting period',
-          });
-          dispatchRef.current(userPrompt, targetSid, sysDirective);
-        })
-        .catch(() => {
-          // ignore
-        });
-    }, delayMs);
-
-    return () => {
-      if (waitingTimerRef.current != null) {
-        window.clearTimeout(waitingTimerRef.current);
-        waitingTimerRef.current = null;
-      }
-    };
-  }, [goal?.id, goal?.status, goal?.waitingSince, goal?.sessionId]);
-
-  // Load session-bound goal whenever selectedId changes
-  useEffect(() => {
-    cancelAllTimers();
-    const seq = ++loadSeqRef.current;
-    if (!selectedId) {
+  const syncFromRuntime = useCallback((sid: string | null) => {
+    if (!sid) {
+      goalRef.current = null;
       setGoal(null);
+      setHasScheduledTimer(false);
       return;
     }
-    if (goalRef.current?.sessionId === selectedId) {
+    const tracked = getTrackedGoalForSession(sid);
+    if (tracked) {
+      goalRef.current = tracked;
+      setGoal(tracked);
+    }
+    setHasScheduledTimer(hasScheduledGoalContinuation(sid));
+  }, []);
+
+  // Stay reactive to background multi-session goal runtime updates
+  useEffect(() => {
+    const onRuntimeChange = () => {
+      const sid = selectedIdRef.current;
+      if (!sid) return;
+      const tracked = getTrackedGoalForSession(sid);
+      setGoal((prev) => (tracked === prev ? prev : tracked));
+      goalRef.current = tracked;
+      setHasScheduledTimer(hasScheduledGoalContinuation(sid));
+    };
+    window.addEventListener(GOAL_RUNTIME_CHANGED_EVENT, onRuntimeChange);
+    return () => window.removeEventListener(GOAL_RUNTIME_CHANGED_EVENT, onRuntimeChange);
+  }, []);
+
+  const scheduleContinuation = useCallback(
+    (targetGoal: SessionGoalRecord, delayMs = CONTINUATION_DEBOUNCE_MS) => {
+      const targetSid = targetGoal.sessionId;
+      if (!targetSid) return;
+      upsertTrackedGoal(targetGoal);
+      scheduleSessionGoalContinuation(targetSid, targetGoal.id, delayMs, () => {
+        const current = getTrackedGoalForSession(targetSid);
+        if (!current || current.id !== targetGoal.id) return;
+        if (current.status !== 'active' || current.waitingSince != null) return;
+        const userPrompt = buildGoalUserPrompt('continue', current.objective, {
+          turnNumber: current.turnsUsed + 1,
+          lastReason: current.lastReason,
+        });
+        const sysDirective = buildGoalSystemDirective('continue', current.objective, {
+          lastReason: current.lastReason,
+        });
+        dispatchRef.current(userPrompt, targetSid, sysDirective);
+      });
+      if (selectedIdRef.current === targetSid) {
+        setHasScheduledTimer(true);
+      }
+    },
+    [],
+  );
+
+  const armBackgroundTimersForGoal = useCallback((record: SessionGoalRecord) => {
+    const targetSid = record.sessionId;
+    if (!targetSid) return;
+    upsertTrackedGoal(record);
+
+    if (record.status === 'usageLimited') {
+      cancelGoalTimersForSession(targetSid, 'waiting');
+      scheduleSessionGoalRecovery(targetSid, record, async () => {
+        const current = getTrackedGoalForSession(targetSid);
+        if (!current || current.id !== record.id || current.status !== 'usageLimited') return;
+        try {
+          const updated = await updateSessionGoal(current.id, {
+            status: 'active',
+            usageResetAt: null,
+            waitingSince: null,
+          });
+          upsertTrackedGoal(updated);
+          if (selectedIdRef.current === targetSid) {
+            loadSeqRef.current += 1;
+            goalRef.current = updated;
+            setGoal(updated);
+          }
+          const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
+            turnNumber: updated.turnsUsed + 1,
+            lastReason: updated.lastReason,
+          });
+          const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
+            lastReason: updated.lastReason,
+          });
+          dispatchRef.current(userPrompt, targetSid, sysDirective);
+        } catch {
+          // keep usageLimited state for manual resume or next online event
+        }
+      });
+      return;
+    }
+
+    cancelGoalTimersForSession(targetSid, 'recovery');
+
+    if (record.status === 'active' && record.waitingSince != null) {
+      scheduleSessionGoalWaitingRecheck(targetSid, record, async () => {
+        const current = getTrackedGoalForSession(targetSid);
+        if (
+          !current ||
+          current.id !== record.id ||
+          current.status !== 'active' ||
+          current.waitingSince == null
+        ) {
+          return;
+        }
+        try {
+          const updated = await updateSessionGoal(current.id, { waitingSince: null });
+          upsertTrackedGoal(updated);
+          if (selectedIdRef.current === targetSid) {
+            loadSeqRef.current += 1;
+            goalRef.current = updated;
+            setGoal(updated);
+          }
+          const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
+            turnNumber: updated.turnsUsed + 1,
+            lastReason: 'Periodic safety-net check after waiting period',
+          });
+          const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
+            lastReason: 'Periodic safety-net check after waiting period',
+          });
+          dispatchRef.current(userPrompt, targetSid, sysDirective);
+        } catch {
+          // ignore
+        }
+      });
+      return;
+    }
+
+    cancelGoalTimersForSession(targetSid, 'waiting');
+  }, []);
+
+  // Load session-bound goal when selectedId changes — NEVER cancel other sessions' background timers!
+  useEffect(() => {
+    const seq = ++loadSeqRef.current;
+    if (!selectedId) {
+      syncFromRuntime(null);
+      return;
+    }
+    const cached = getTrackedGoalForSession(selectedId);
+    if (cached) {
+      goalRef.current = cached;
+      setGoal(cached);
+      setHasScheduledTimer(hasScheduledGoalContinuation(selectedId));
+      armBackgroundTimersForGoal(cached);
       return;
     }
     void fetchSessionGoal(selectedId)
       .then((found) => {
         if (loadSeqRef.current !== seq) return;
+        if (!found) {
+          setGoal(null);
+          setHasScheduledTimer(false);
+          return;
+        }
+        upsertTrackedGoal(found);
+        goalRef.current = found;
         setGoal(found);
+        armBackgroundTimersForGoal(found);
         if (
-          found &&
           found.status === 'active' &&
           found.waitingSince == null &&
           (found.maxTurns == null || found.turnsUsed < found.maxTurns) &&
@@ -246,7 +259,7 @@ export function useSessionGoal({
         if (loadSeqRef.current !== seq) return;
         setGoal(null);
       });
-  }, [selectedId, cancelAllTimers]);
+  }, [selectedId, syncFromRuntime, armBackgroundTimersForGoal, scheduleContinuation]);
 
   const openCreateDialog = useCallback((initialObjective = '') => {
     setDialogMode('create');
@@ -261,37 +274,10 @@ export function useSessionGoal({
     setDialogOpen(true);
   }, []);
 
-  const scheduleContinuation = useCallback(
-    (targetGoal: SessionGoalRecord, delayMs = CONTINUATION_DEBOUNCE_MS) => {
-      cancelContinuationTimer();
-      const targetSid = targetGoal.sessionId;
-      if (!targetSid) return;
-      setHasScheduledTimer(true);
-      continuationTimerRef.current = window.setTimeout(() => {
-        continuationTimerRef.current = null;
-        setHasScheduledTimer(false);
-        const current = goalRef.current;
-        if (!current || current.id !== targetGoal.id) return;
-        if (current.status !== 'active' || current.waitingSince != null) return;
-        if (selectedIdRef.current !== targetSid) return;
-        const userPrompt = buildGoalUserPrompt('continue', current.objective, {
-          turnNumber: current.turnsUsed + 1,
-          lastReason: current.lastReason,
-        });
-        const sysDirective = buildGoalSystemDirective('continue', current.objective, {
-          lastReason: current.lastReason,
-        });
-        dispatchRef.current(userPrompt, targetSid, sysDirective);
-      }, delayMs);
-    },
-    [cancelContinuationTimer],
-  );
-
   const startGoal = useCallback(
     async (objective: string, limits: GoalLimits = DEFAULT_GOAL_LIMITS) => {
       const cleanObjective = objective.trim();
       if (!cleanObjective) return;
-      cancelContinuationTimer();
 
       let targetSessionId = selectedIdRef.current;
       if (!targetSessionId) {
@@ -308,6 +294,7 @@ export function useSessionGoal({
         selectedIdRef.current = targetSessionId;
         onEnsureSessionSelected(targetSessionId, created);
       }
+      cancelGoalTimersForSession(targetSessionId, 'all');
 
       const createdGoal = await createSessionGoal({
         sessionId: targetSessionId,
@@ -315,6 +302,7 @@ export function useSessionGoal({
         limits,
       });
       loadSeqRef.current += 1;
+      upsertTrackedGoal(createdGoal);
       goalRef.current = createdGoal;
       setGoal(createdGoal);
 
@@ -325,7 +313,7 @@ export function useSessionGoal({
       });
       dispatchRef.current(userPrompt, targetSessionId, sysDirective);
     },
-    [activeHarness, workspaceRoot, onEnsureSessionSelected, cancelContinuationTimer],
+    [activeHarness, workspaceRoot, onEnsureSessionSelected],
   );
 
   const updateGoal = useCallback(
@@ -352,16 +340,19 @@ export function useSessionGoal({
         ...(clearedBudget ? { status: 'paused', lastReason: null } : {}),
       });
       loadSeqRef.current += 1;
+      upsertTrackedGoal(updated);
+      armBackgroundTimersForGoal(updated);
       goalRef.current = updated;
       setGoal(updated);
     },
-    [],
+    [armBackgroundTimersForGoal],
   );
 
   const pauseGoal = useCallback(async () => {
-    cancelAllTimers();
     const current = goalRef.current;
     if (!current || (current.status !== 'active' && current.status !== 'usageLimited')) return;
+    cancelGoalTimersForSession(current.sessionId, 'all');
+    setHasScheduledTimer(false);
     try {
       const updated = await updateSessionGoal(current.id, {
         status: 'paused',
@@ -369,15 +360,15 @@ export function useSessionGoal({
         usageResetAt: null,
       });
       loadSeqRef.current += 1;
+      upsertTrackedGoal(updated);
       goalRef.current = updated;
       setGoal(updated);
     } catch {
       // keep previous state on network error
     }
-  }, [cancelAllTimers]);
+  }, []);
 
   const resumeGoal = useCallback(async () => {
-    cancelAllTimers();
     const current = goalRef.current;
     if (!current) return;
     const targetSid = current.sessionId;
@@ -387,6 +378,7 @@ export function useSessionGoal({
       openEditDialog();
       return;
     }
+    cancelGoalTimersForSession(targetSid, 'all');
     try {
       const updated = await updateSessionGoal(current.id, {
         status: 'active',
@@ -397,6 +389,7 @@ export function useSessionGoal({
         networkOnlineAttempts: 0,
       });
       loadSeqRef.current += 1;
+      upsertTrackedGoal(updated);
       goalRef.current = updated;
       setGoal(updated);
       const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
@@ -410,37 +403,66 @@ export function useSessionGoal({
     } catch {
       // ignore
     }
-  }, [cancelAllTimers, openEditDialog]);
+  }, [openEditDialog]);
 
   const clearGoal = useCallback(async () => {
-    cancelAllTimers();
     const current = goalRef.current;
     if (!current) return;
+    cancelGoalTimersForSession(current.sessionId, 'all');
+    removeTrackedGoal(current.sessionId);
     loadSeqRef.current += 1;
     goalRef.current = null;
     setGoal(null);
+    setHasScheduledTimer(false);
     try {
       await deleteSessionGoal(current.id);
     } catch {
       // keep cleared locally
     }
-  }, [cancelAllTimers]);
+  }, []);
 
   const onUserStop = useCallback(() => {
-    cancelAllTimers();
+    const sid = goalRef.current?.sessionId ?? selectedIdRef.current;
+    cancelGoalTimersForSession(sid, 'all');
+    setHasScheduledTimer(false);
     const current = goalRef.current;
     if (current && (current.status === 'active' || current.status === 'usageLimited')) {
       void pauseGoal();
     }
-  }, [cancelAllTimers, pauseGoal]);
+  }, [pauseGoal]);
+
+  const onCompactionStorm = useCallback(async (sessionId: string) => {
+    const targetGoal =
+      getTrackedGoalForSession(sessionId) ??
+      (goalRef.current?.sessionId === sessionId ? goalRef.current : null);
+    if (!targetGoal || targetGoal.status !== 'active') return;
+    cancelGoalTimersForSession(sessionId, 'all');
+    try {
+      const updated = await updateSessionGoal(targetGoal.id, {
+        status: 'blocked',
+        lastReason: COMPACTION_STORM_REASON,
+        waitingSince: null,
+        usageResetAt: null,
+      });
+      upsertTrackedGoal(updated);
+      if (selectedIdRef.current === sessionId) {
+        loadSeqRef.current += 1;
+        goalRef.current = updated;
+        setGoal(updated);
+        setHasScheduledTimer(false);
+      }
+    } catch {
+      // ignore transient error
+    }
+  }, []);
 
   const onTurnFinished = useCallback(
     async (payload: GoalTurnFinishPayload) => {
       if (!payload.sessionId) return;
       let targetGoal =
-        goalRef.current?.sessionId === payload.sessionId ? goalRef.current : null;
+        getTrackedGoalForSession(payload.sessionId) ??
+        (goalRef.current?.sessionId === payload.sessionId ? goalRef.current : null);
 
-      // If the user switched sessions while a goal turn ran, still persist its verdict to the right session
       if (!targetGoal) {
         if (payload.origin !== 'goal') return;
         targetGoal = await fetchSessionGoal(payload.sessionId).catch(() => null);
@@ -466,20 +488,22 @@ export function useSessionGoal({
 
       try {
         const updated = await updateSessionGoal(targetGoal.id, decision.patch);
-        const stillViewing = selectedIdRef.current === updated.sessionId;
-        if (stillViewing) {
+        upsertTrackedGoal(updated);
+        armBackgroundTimersForGoal(updated);
+        if (selectedIdRef.current === updated.sessionId) {
           loadSeqRef.current += 1;
           goalRef.current = updated;
           setGoal(updated);
         }
-        if (decision.shouldContinue && updated.status === 'active' && stillViewing) {
+        // Background sessions continue autonomously even when the user switched tabs!
+        if (decision.shouldContinue && updated.status === 'active') {
           scheduleContinuation(updated);
         }
       } catch {
         // tolerate transient persistence failure without spinning blindly
       }
     },
-    [scheduleContinuation],
+    [armBackgroundTimersForGoal, scheduleContinuation],
   );
 
   return {
@@ -497,6 +521,7 @@ export function useSessionGoal({
     resumeGoal,
     clearGoal,
     onUserStop,
+    onCompactionStorm,
     onTurnFinished,
     cancelContinuationTimer,
   };

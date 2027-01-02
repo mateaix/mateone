@@ -4876,5 +4876,10 @@
   "contextRing.compactingBtn": "压缩中…",
   "contextRing.compactingBanner": "正在整理并压缩历史上下文…",
   "contextRing.savedBadge": "节省 {saved} tok ({percent}%)",
-  "lightbox.loadingImage": "正在加载高清原图…"
+  "lightbox.loadingImage": "正在加载高清原图…",
+  "goal.reason.compactionStorm": "连续压缩未释放有效上下文且无新进展，已自动熔断",
+  "sidebar.goalRunning": "目标中",
+  "sidebar.goalWaiting": "待唤醒",
+  "sidebar.goalBackoff": "退避中",
+  "sidebar.goalBlocked": "已阻断"
 }

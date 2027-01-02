@@ -93,6 +93,12 @@ import {
   getResumableSessionIds,
 } from '../features/workspace/inFlightTurnJournal';
 import {
+  GOAL_RUNTIME_CHANGED_EVENT,
+  getTrackedSessionGoals,
+  upsertTrackedGoal,
+} from '../features/workspace/goalRuntimeManager';
+import { listWorkspaceGoals, type SessionGoalRecord } from '../features/workspace/goalApi';
+import {
   clearAllSessionUnread,
   clearSessionUnread,
   getHighestUnreadTone,
@@ -231,6 +237,9 @@ export function UnifiedSidebar({
   );
   const [streamingIds, setStreamingIds] = useState<string[]>(() => getActiveStreamingSessionIds());
   const [resumableIds, setResumableIds] = useState<string[]>(() => getResumableSessionIds());
+  const [trackedGoals, setTrackedGoals] = useState<Record<string, SessionGoalRecord>>(() =>
+    getTrackedSessionGoals(),
+  );
   const runningAnchorsRef = useRef<Map<string, number>>(new Map());
   const [inlineSearchOpen, setInlineSearchOpen] = useState(false);
   const [inlineSearchQuery, setInlineSearchQuery] = useState('');
@@ -378,13 +387,21 @@ export function UnifiedSidebar({
     const syncUnread = () => setUnreadMap(readUnreadSessionMap());
     const syncStreaming = () => setStreamingIds(getActiveStreamingSessionIds());
     const syncResumable = () => setResumableIds(getResumableSessionIds());
+    const syncGoals = () => setTrackedGoals(getTrackedSessionGoals());
     const unsubUnread = subscribeUnreadChanges(syncUnread);
     window.addEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
     window.addEventListener(IN_FLIGHT_TURNS_CHANGED_EVENT, syncResumable);
+    window.addEventListener(GOAL_RUNTIME_CHANGED_EVENT, syncGoals);
+    void listWorkspaceGoals()
+      .then((list) => {
+        for (const g of list) upsertTrackedGoal(g);
+      })
+      .catch(() => {});
     return () => {
       unsubUnread();
       window.removeEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
       window.removeEventListener(IN_FLIGHT_TURNS_CHANGED_EVENT, syncResumable);
+      window.removeEventListener(GOAL_RUNTIME_CHANGED_EVENT, syncGoals);
     };
   }, []);
   const streamingSet = useMemo(() => new Set(streamingIds), [streamingIds]);
@@ -870,6 +887,33 @@ export function UnifiedSidebar({
                     {t('sidebar.generatingReply').includes('生成') ? '待续接' : 'Resume'}
                   </span>
                 )}
+                {!streamingSet.has(sid) && (() => {
+                  const g = trackedGoals[sid];
+                  if (!g || g.status === 'complete' || g.status === 'paused') return null;
+                  const isWait = g.status === 'active' && g.waitingSince != null;
+                  const label = isWait
+                    ? t('sidebar.goalWaiting')
+                    : g.status === 'active'
+                      ? t('sidebar.goalRunning')
+                      : g.status === 'usageLimited'
+                        ? t('sidebar.goalBackoff')
+                        : t('sidebar.goalBlocked');
+                  const tone =
+                    g.status === 'active' && !isWait
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : isWait
+                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        : 'border-red-500/35 bg-red-500/10 text-red-600 dark:text-red-400';
+                  return (
+                    <span
+                      data-testid="sidebar-goal-badge"
+                      className={`inline-flex h-4 shrink-0 items-center rounded-full border px-1.5 text-[10px] font-medium ${tone}`}
+                      title={g.objective}
+                    >
+                      {label}
+                    </span>
+                  );
+                })()}
                 {unreadMeta && (
                   <SidebarUnreadTag sid={sid} reason={unreadMeta.reason} t={t} compact />
                 )}

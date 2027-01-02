@@ -4876,5 +4876,10 @@
   "contextRing.compactingBtn": "Compactando…",
   "contextRing.compactingBanner": "Compactando el contexto de la conversación…",
   "contextRing.savedBadge": "Ahorrados {saved} tok ({percent}%)",
-  "lightbox.loadingImage": "Cargando imagen completa…"
+  "lightbox.loadingImage": "Cargando imagen completa…",
+  "goal.reason.compactionStorm": "Compactaciones repetidas sin progreso; detenido automáticamente",
+  "sidebar.goalRunning": "Meta",
+  "sidebar.goalWaiting": "Espera",
+  "sidebar.goalBackoff": "Reint.",
+  "sidebar.goalBlocked": "Bloq."
 }

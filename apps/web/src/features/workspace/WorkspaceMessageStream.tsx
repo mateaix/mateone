@@ -54,7 +54,10 @@ import { ChatFindInPageBar } from './ChatFindInPageBar';
 import { CollapsibleUserMessage } from './CollapsibleUserMessage';
 import { InlineUserMessageEditor } from './InlineUserMessageEditor';
 import { InterruptedTurnBanner } from './InterruptedTurnBanner';
-import { clearSessionInterrupted } from './useStreamBuffer';
+import {
+  clearSessionInterrupted,
+} from './useStreamBuffer';
+import { getCompactionStormTracker } from './compactionStormGuard';
 import { getImeGuardState, isImeKeyEvent } from './imeGuard';
 import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
@@ -453,6 +456,16 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           const lastId = messagesSnapshot[messagesSnapshot.length - 1]?.id ?? null;
           const digest = buildCompactedContextDigest(messagesSnapshot, focusInstruction, t);
           const savings = computeCompactionSavings(usage.estimatedTokens, digest);
+          const stormTracker = getCompactionStormTracker(targetSid);
+          stormTracker.onCompactionStarted(usage.estimatedTokens);
+          const stormVerdict = stormTracker.onCompactionFinished(savings.estimatedTokensAfter);
+          if (stormVerdict.isStorm) {
+            window.dispatchEvent(
+              new CustomEvent('mateone:compaction-storm', {
+                detail: { sessionId: targetSid, consecutiveStalled: stormVerdict.consecutiveStalled },
+              }),
+            );
+          }
           saveSessionCompaction(targetSid, {
             sessionId: targetSid,
             afterMessageId: lastId,

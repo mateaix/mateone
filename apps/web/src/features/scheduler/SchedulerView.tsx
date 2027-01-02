@@ -24,6 +24,11 @@ import { copyTextToClipboard } from '../../lib/clipboard';
 import { resolvePublicWebhookUrl } from '../../lib/enterpriseSync';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { isStaleRunResponse } from './schedulerRunGuard';
+import {
+  clearPendingStop,
+  isStopPending,
+  trackStop,
+} from '../workspace/pendingStopTracker';
 import { useI18n } from '../../i18n';
 import {
   UiEmptyState,
@@ -115,6 +120,7 @@ export function SchedulerView({
   const [capResult, setCapResult] = useState<CapabilityDecision | null>(null);
   const [loading, setLoading] = useState(true);
   const [runningNow, setRunningNow] = useState(false);
+  const [pendingToggleIds, setPendingToggleIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -400,12 +406,31 @@ export function SchedulerView({
   };
 
   const handleToggleStatus = async (s: Schedule) => {
+    if (pendingToggleIds.includes(s.id)) return;
+    const prevStatus = s.status;
     const next = s.status === 'active' ? 'paused' : 'active';
-    await apiRequest(`/api/v1/schedules/${s.id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: next }),
-    });
-    await refresh(true);
+    setPendingToggleIds((prev) => (prev.includes(s.id) ? prev : [...prev, s.id]));
+    setSchedules((prev) =>
+      prev.map((item) => (item.id === s.id ? { ...item, status: next } : item)),
+    );
+    try {
+      await apiRequest(`/api/v1/schedules/${s.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: next }),
+      });
+      await refresh(true);
+    } catch (err) {
+      setSchedules((prev) =>
+        prev.map((item) => (item.id === s.id ? { ...item, status: prevStatus } : item)),
+      );
+      setNotice(
+        t('scheduler.noticeToggleFailed', {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      setPendingToggleIds((prev) => prev.filter((id) => id !== s.id));
+    }
   };
 
   const handleTrigger = async (overrideScheduleId?: string) => {
@@ -433,11 +458,23 @@ export function SchedulerView({
   };
 
   const handleAbortRun = async (runId: string) => {
-    await apiRequest(`/api/v1/schedules/runs/${encodeURIComponent(runId)}/abort`, {
-      method: 'POST',
-    });
-    setNotice(t('scheduler.noticeRunAborted'));
-    await refresh(true);
+    const stopKey = `sched-run:${runId}`;
+    if (isStopPending(stopKey)) return;
+    trackStop(stopKey);
+    try {
+      await apiRequest(`/api/v1/schedules/runs/${encodeURIComponent(runId)}/abort`, {
+        method: 'POST',
+      });
+      setNotice(t('scheduler.noticeRunAborted'));
+      await refresh(true);
+    } catch (err) {
+      clearPendingStop(stopKey);
+      setNotice(
+        t('scheduler.noticeAbortFailed', {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
   };
 
   const handleTestWebhook = async (s: Schedule) => {
@@ -1042,21 +1079,23 @@ export function SchedulerView({
                         {!isOneShotScheduleCompleted(selected, nowMs) && (
                           <button
                             type="button"
+                            disabled={pendingToggleIds.includes(selected.id)}
                             onClick={() => void handleToggleStatus(selected)}
-                            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
+                            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium disabled:cursor-wait disabled:opacity-60"
                             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                           >
-                            {selected.status === 'active' ? (
-                              <>
-                                <Pause className="h-3.5 w-3.5" />
-                                <span>{t('scheduler.pause')}</span>
-                              </>
+                            {pendingToggleIds.includes(selected.id) ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : selected.status === 'active' ? (
+                              <Pause className="h-3.5 w-3.5" />
                             ) : (
-                              <>
-                                <Play className="h-3.5 w-3.5" />
-                                <span>{t('scheduler.resume')}</span>
-                              </>
+                              <Play className="h-3.5 w-3.5" />
                             )}
+                            <span>
+                              {selected.status === 'active'
+                                ? t('scheduler.pause')
+                                : t('scheduler.resume')}
+                            </span>
                           </button>
                         )}
                         <button

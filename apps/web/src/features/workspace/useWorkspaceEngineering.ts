@@ -28,6 +28,10 @@ import {
   shouldMarkSessionUnreadOnFinish,
 } from '../../components/sidebarUnread';
 import type { PermissionCardEntry } from './TurnPermissionCard';
+import {
+  beginDecisionInFlight,
+  getDecisionInFlight,
+} from './inFlightDecisionStore';
 
 export function shouldAutoRefreshOpenDiff(params: {
   inspectorOpen: boolean;
@@ -229,7 +233,7 @@ export function useWorkspaceEngineering(params: {
       }
       setPermissionCards((prev) => {
         if (prev.some((p) => p.requestId === item.requestId)) return prev;
-        return [...prev, { ...item, status: 'pending' }];
+        return [...prev, { ...item, sessionId: item.sessionId ?? selectedId, status: 'pending', errorText: null }];
       });
     },
     [selectedId],
@@ -298,6 +302,8 @@ export function useWorkspaceEngineering(params: {
       decision: 'allow_once' | 'allow_session' | 'reject',
       optionId?: string,
     ) => {
+      const decisionKey = `${selectedId ?? 'global'}:${requestId}`;
+      if (getDecisionInFlight(decisionKey)) return;
       const localResolver = localResolversRef.current.get(requestId);
       if (localResolver) {
         localResolversRef.current.delete(requestId);
@@ -305,16 +311,24 @@ export function useWorkspaceEngineering(params: {
         handlePermissionResolved({ requestId, decision });
         return;
       }
+      const finishDecision = beginDecisionInFlight(decisionKey, decision);
       setPermissionCards((prev) =>
-        prev.map((c) => (c.requestId === requestId ? { ...c, status: 'resolving' } : c)),
+        prev.map((c) =>
+          c.requestId === requestId ? { ...c, status: 'resolving', errorText: null } : c,
+        ),
       );
       try {
         await resolveCliPermission(requestId, decision, optionId, selectedId ?? undefined);
         handlePermissionResolved({ requestId, decision });
-      } catch {
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
         setPermissionCards((prev) =>
-          prev.map((c) => (c.requestId === requestId ? { ...c, status: 'pending' } : c)),
+          prev.map((c) =>
+            c.requestId === requestId ? { ...c, status: 'pending', errorText: message } : c,
+          ),
         );
+      } finally {
+        finishDecision();
       }
     },
     [handlePermissionResolved, selectedId],

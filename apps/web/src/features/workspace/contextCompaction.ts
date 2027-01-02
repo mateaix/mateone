@@ -400,3 +400,14 @@ export function isContextOverflowErrorMessage(raw: string): boolean {
   const lower = text.toLowerCase();
   return CONTEXT_OVERFLOW_PHRASES.some((phrase) => lower.includes(phrase));
 }
+
+export function extractContextOverflowDetail(raw: string): string | null {
+  const text = raw.trim();
+  if (!text || !isContextOverflowErrorMessage(text)) return null;
+  const cleaned = text
+    .replace(/^\[CLI_CONTEXT_OVERFLOW\]\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.length > 240 ? `${cleaned.slice(0, 237)}...` : cleaned;
+}

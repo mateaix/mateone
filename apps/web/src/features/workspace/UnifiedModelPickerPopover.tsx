@@ -41,6 +41,7 @@ import {
 export interface UnifiedModelPickerPopoverProps {
   value: string;
   onChange: (value: string) => void;
+  onSelectionApplied?: (nextValue: string, prevValue: string) => void;
   options: UiSelectOption[];
   popoverPlacement?: 'above' | 'below';
   disabled?: boolean;
@@ -161,6 +162,7 @@ function matchesSearch(opt: UiSelectOption, query: string): boolean {
 export function UnifiedModelPickerPopover({
   value,
   onChange,
+  onSelectionApplied,
   options,
   popoverPlacement = 'above',
   disabled = false,
@@ -453,9 +455,13 @@ export function UnifiedModelPickerPopover({
 
   const handleSelectOption = (opt: UiSelectOption) => {
     if (opt.disabled) return;
+    const prevValue = value;
     const nextRecents = recordRecentModel(opt.value);
     setRecents(nextRecents);
     onChange(opt.value);
+    if (opt.value !== prevValue) {
+      onSelectionApplied?.(opt.value, prevValue);
+    }
     setOpen(false);
     triggerRef.current?.focus();
   };

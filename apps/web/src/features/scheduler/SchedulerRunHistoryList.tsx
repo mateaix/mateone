@@ -20,6 +20,7 @@ import {
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useI18n } from '../../i18n';
 import { UiSegmentedControl } from '../../components/ui';
+import { useStopPending } from '../workspace/pendingStopTracker';
 import { formatDurationLabel, formatRunClock } from './schedulerCronHumanizer';
 import {
   filterRunsByStatus,
@@ -63,6 +64,44 @@ export interface SchedulerRunHistoryListProps {
 }
 
 const SPARKBAR_LIMIT = 10;
+
+function SchedulerRunAbortButton({
+  runId,
+  isRunning,
+  onAbortRun,
+}: {
+  runId: string;
+  isRunning: boolean;
+  onAbortRun: (runId: string) => void | Promise<void>;
+}) {
+  const { t } = useI18n();
+  const stopping = useStopPending(`sched-run:${runId}`, isRunning);
+  return (
+    <button
+      type="button"
+      data-testid="scheduler-run-abort-btn"
+      disabled={stopping}
+      onClick={(e) => {
+        e.stopPropagation();
+        void onAbortRun(runId);
+      }}
+      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[10.5px] font-medium text-red-600 hover:bg-red-500/20 disabled:cursor-wait disabled:opacity-65 dark:text-red-300"
+      title={t('scheduler.history.abortRun')}
+    >
+      {stopping ? (
+        <>
+          <Loader2 className="h-2.5 w-2.5 animate-spin" />
+          <span>{t('common.stopping')}</span>
+        </>
+      ) : (
+        <>
+          <Square className="h-2.5 w-2.5 fill-current" />
+          <span>{t('scheduler.history.abortRun')}</span>
+        </>
+      )}
+    </button>
+  );
+}
 
 export function SchedulerRunHistoryList({
   runs,
@@ -455,19 +494,11 @@ export function SchedulerRunHistoryList({
               </button>
             )}
             {isRunning && onAbortRun && (
-              <button
-                type="button"
-                data-testid="scheduler-run-abort-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void onAbortRun(r.id);
-                }}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[10.5px] font-medium text-red-600 hover:bg-red-500/20 dark:text-red-300"
-                title={t('scheduler.history.abortRun')}
-              >
-                <Square className="h-2.5 w-2.5 fill-current" />
-                <span>{t('scheduler.history.abortRun')}</span>
-              </button>
+              <SchedulerRunAbortButton
+                runId={r.id}
+                isRunning={isRunning}
+                onAbortRun={onAbortRun}
+              />
             )}
             {onDeleteRun && !isRunning && (
               <button

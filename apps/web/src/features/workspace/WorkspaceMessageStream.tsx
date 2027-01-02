@@ -153,7 +153,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onEditMessage: (text: string) => void;
   onCommitInlineEdit?: (msg: SessionMessage, nextText: string) => Promise<void>;
   onContinueInterrupted?: () => void;
-  onQuickSendPrompt?: (prompt: string) => void;
+  onQuickSendPrompt?: (prompt: string) => void | Promise<void | boolean>;
   onRegenerateMessage: (assistantMsg: SessionMessage, prevUser: SessionMessage) => void;
   onShareSession: () => Promise<void>;
   onNavigateSection?: (section: 'models' | 'settings') => void;
@@ -1678,7 +1678,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     )}
                     {showSlowWaitHint && (
                       <span className="text-[10.5px] opacity-75">
-                        · 模型深度思考中，首字较慢属正常，可随时停止或调低推理档位
+                        · {t('stream.slowWaitHint')}
                       </span>
                     )}
                     {liveUsage && (liveUsage.inputTokens > 0 || liveUsage.outputTokens > 0) && (
@@ -1700,13 +1700,16 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
             <AskUserQuestionCard
               card={clarificationCard}
               streaming={streaming}
-              onSendAnswer={(answer) => {
-                setDismissedAskMsgId(clarificationCard.messageId);
+              onSendAnswer={async (answer) => {
                 if (onQuickSendPrompt) {
-                  onQuickSendPrompt(answer);
-                } else {
-                  onEditMessage(answer);
+                  const res = await onQuickSendPrompt(answer);
+                  if (res === false) return false;
+                  setDismissedAskMsgId(clarificationCard.messageId);
+                  return res;
                 }
+                setDismissedAskMsgId(clarificationCard.messageId);
+                onEditMessage(answer);
+                return undefined;
               }}
               onInsertIntoComposer={(answer) => {
                 setDismissedAskMsgId(clarificationCard.messageId);

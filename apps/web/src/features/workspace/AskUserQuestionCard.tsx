@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   HelpCircle,
+  Loader2,
   Pencil,
   SendHorizontal,
   Sparkles,
@@ -12,6 +13,10 @@ import {
   formatClarificationAnswer,
   type ParsedClarificationCard,
 } from './askUserQuestionParser';
+import {
+  beginDecisionInFlight,
+  useDecisionInFlight,
+} from './inFlightDecisionStore';
 
 export function AskUserQuestionCard({
   card,
@@ -22,17 +27,21 @@ export function AskUserQuestionCard({
 }: {
   card: ParsedClarificationCard;
   streaming: boolean;
-  onSendAnswer: (answer: string) => void;
+  onSendAnswer: (answer: string) => void | Promise<void | boolean>;
   onInsertIntoComposer: (answer: string) => void;
   onDismiss: () => void;
 }) {
   const { t } = useI18n();
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [customNotes, setCustomNotes] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const decisionKey = `ask:${card.messageId}`;
+  const inFlightAction = useDecisionInFlight(decisionKey);
 
   useEffect(() => {
     setSelections({});
     setCustomNotes({});
+    setSubmitError(null);
   }, [card.messageId]);
 
   const toggleOption = (questionId: string, optionId: string, multiSelect: boolean) => {
@@ -51,7 +60,24 @@ export function AskUserQuestionCard({
   };
 
   const formatted = formatClarificationAnswer(card.questions, selections, customNotes);
-  const canSubmit = Boolean(formatted.trim()) && !streaming;
+  const isSubmitting = inFlightAction !== null;
+  const canSubmit = Boolean(formatted.trim()) && !streaming && !isSubmitting;
+
+  const handleSend = async () => {
+    if (!canSubmit || inFlightAction) return;
+    setSubmitError(null);
+    const release = beginDecisionInFlight(decisionKey, 'send');
+    try {
+      const res = await onSendAnswer(formatted);
+      if (res === false) {
+        setSubmitError(t('askCard.submitFailed'));
+      }
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : t('askCard.submitFailed'));
+    } finally {
+      release();
+    }
+  };
 
   return (
     <div
@@ -172,7 +198,7 @@ export function AskUserQuestionCard({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing && canSubmit) {
                     e.preventDefault();
-                    onSendAnswer(formatted);
+                    void handleSend();
                   }
                 }}
                 placeholder={t('askCard.otherPlaceholder')}
@@ -187,6 +213,20 @@ export function AskUserQuestionCard({
           );
         })}
       </div>
+
+      {submitError && (
+        <div
+          data-testid="ask-card-error"
+          className="mt-2.5 rounded-lg border px-2.5 py-1.5 text-[11px]"
+          style={{
+            borderColor: 'rgba(239, 68, 68, 0.35)',
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            color: '#ef4444',
+          }}
+        >
+          {submitError}
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5">
         <button
@@ -206,11 +246,20 @@ export function AskUserQuestionCard({
           type="button"
           data-testid="ask-card-send-btn"
           disabled={!canSubmit}
-          onClick={() => onSendAnswer(formatted)}
+          onClick={() => void handleSend()}
           className="mo-send-btn inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-3 text-[11px] font-medium disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <SendHorizontal className="h-3 w-3" />
-          <span>{t('askCard.sendBtn')}</span>
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" />
+              <span>{t('askCard.submitting')}</span>
+            </>
+          ) : (
+            <>
+              <SendHorizontal className="h-3 w-3" />
+              <span>{t('askCard.sendBtn')}</span>
+            </>
+          )}
         </button>
       </div>
     </div>

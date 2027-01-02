@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   History,
+  Loader2,
   Pause,
   Play,
   SquarePen,
@@ -47,6 +48,7 @@ export interface GoalIndicatorProps {
   isStreaming?: boolean;
   hasScheduledTimer?: boolean;
   syncError?: string | null;
+  pendingAction?: 'pause' | 'resume' | 'clear' | null;
   onDismissSyncError?: () => void;
   onEdit: () => void;
   onPause: () => void;
@@ -59,6 +61,7 @@ export function GoalIndicator({
   isStreaming = false,
   hasScheduledTimer = false,
   syncError = null,
+  pendingAction = null,
   onDismissSyncError,
   onEdit,
   onPause,
@@ -289,38 +292,53 @@ export function GoalIndicator({
             <button
               type="button"
               data-testid="goal-indicator-pause-btn"
+              disabled={pendingAction !== null}
               onClick={onPause}
               title={t('goal.actions.pause')}
               aria-label={t('goal.actions.pause')}
-              className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md"
+              className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md disabled:cursor-wait disabled:opacity-50"
               style={{ color: 'var(--mo-fg-secondary)' }}
             >
-              <Pause className="h-3 w-3" />
+              {pendingAction === 'pause' ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Pause className="h-3 w-3" />
+              )}
             </button>
           )}
           {canResume && (
             <button
               type="button"
               data-testid="goal-indicator-resume-btn"
+              disabled={pendingAction !== null}
               onClick={onResume}
               title={isWaiting ? t('goal.actions.wake') : t('goal.actions.resume')}
               aria-label={isWaiting ? t('goal.actions.wake') : t('goal.actions.resume')}
-              className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md"
+              className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md disabled:cursor-wait disabled:opacity-50"
               style={{ color: 'var(--mo-accent-primary)' }}
             >
-              <Play className="h-3 w-3" />
+              {pendingAction === 'resume' ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Play className="h-3 w-3" />
+              )}
             </button>
           )}
           <button
             type="button"
             data-testid="goal-indicator-clear-btn"
+            disabled={pendingAction !== null}
             onClick={onClear}
             title={isComplete ? t('goal.actions.dismiss') : t('goal.actions.clear')}
             aria-label={isComplete ? t('goal.actions.dismiss') : t('goal.actions.clear')}
-            className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md"
+            className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md disabled:cursor-wait disabled:opacity-50"
             style={{ color: 'var(--mo-fg-muted)' }}
           >
-            <Trash2 className="h-3 w-3" />
+            {pendingAction === 'clear' ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Trash2 className="h-3 w-3" />
+            )}
           </button>
         </div>
       </div>

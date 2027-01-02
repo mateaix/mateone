@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowUp, Merge, Pause, Pencil, Play, Trash2, Zap } from 'lucide-react';
+import { ArrowDown, ArrowUp, Loader2, Merge, Pause, Pencil, Play, Trash2, Zap } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { QueuedTurnEntry } from './useTurnQueue';
 
 export function PendingQueuePanel({
   queue,
   queueHeld,
+  steeringIds,
   onToggleHold,
   onMove,
   onEdit,
@@ -16,6 +17,7 @@ export function PendingQueuePanel({
 }: {
   queue: QueuedTurnEntry[];
   queueHeld: boolean;
+  steeringIds?: ReadonlySet<string>;
   isZh?: boolean;
   onToggleHold: () => void;
   onMove: (id: string, delta: -1 | 1) => void;
@@ -83,13 +85,16 @@ export function PendingQueuePanel({
       </div>
 
       <div className="space-y-1">
-        {queue.map((item, idx) => (
+        {queue.map((item, idx) => {
+          const isSteering = Boolean(steeringIds?.has(item.id));
+          return (
           <div
             key={item.id}
+            data-steering={isSteering ? 'true' : undefined}
             className="flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5"
             style={{
               backgroundColor: 'var(--mo-composer-bg)',
-              borderColor: 'var(--mo-border-default)',
+              borderColor: isSteering ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
             }}
           >
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -116,13 +121,23 @@ export function PendingQueuePanel({
             <div className="flex shrink-0 items-center gap-0.5">
               <button
                 type="button"
+                disabled={isSteering}
                 onClick={() => onSteer(item.id)}
-                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[10px] font-medium"
-                style={{ color: 'var(--mo-fg-primary)' }}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[10px] font-medium disabled:cursor-wait disabled:opacity-70"
+                style={{ color: isSteering ? 'var(--mo-accent-primary)' : 'var(--mo-fg-primary)' }}
                 title={t('queue.steerTitle')}
               >
-                <Zap className="h-2.5 w-2.5" />
-                <span>{t('queue.steer')}</span>
+                {isSteering ? (
+                  <>
+                    <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                    <span>{t('queue.steering')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Zap className="h-2.5 w-2.5" />
+                    <span>{t('queue.steer')}</span>
+                  </>
+                )}
               </button>
               {idx < queue.length - 1 && onMergeWithNext && (
                 <button
@@ -180,7 +195,8 @@ export function PendingQueuePanel({
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

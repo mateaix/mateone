@@ -147,6 +147,7 @@ export interface WorkspaceComposerProps {
   onInsertComposerChar: (prefixChar: '/' | '@') => void;
   modelSelection: string;
   onModelSelectionChange: (val: string) => void;
+  onModelSelectionApplied?: (nextVal: string, prevVal: string) => void;
   modelSourceOptions: UiSelectOption[];
   onOpenModelsSettings?: () => void;
   onQuickCompareWith?: (targetValue: string) => void;
@@ -183,6 +184,7 @@ export interface WorkspaceComposerProps {
   onSteerWhileStreaming?: () => void;
   goalBannerNode?: ReactNode;
   queueBannerNode?: ReactNode;
+  runtimeStatusNode?: ReactNode;
   activeCliTurnIdRef: RefObject<string | null>;
   abortRef: RefObject<AbortController | null>;
 }
@@ -218,6 +220,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     onInsertComposerChar,
     modelSelection,
     onModelSelectionChange,
+    onModelSelectionApplied,
     modelSourceOptions,
     onOpenModelsSettings,
     onQuickCompareWith,
@@ -254,6 +257,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     onSteerWhileStreaming,
     goalBannerNode,
     queueBannerNode,
+    runtimeStatusNode,
     activeCliTurnIdRef,
     abortRef,
   } = props;
@@ -541,6 +545,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
       )}
 
       <ComposerProjectDriftBar draft={draft} workspaceRoot={workspaceRoot} onSwitchWorkspaceRoot={onWorkspaceRootChange} />
+      {runtimeStatusNode}
       {goalBannerNode}
       {queueBannerNode}
 
@@ -1328,6 +1333,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               <UnifiedModelPickerPopover
                 value={modelSelection}
                 onChange={handleSelectModel}
+                onSelectionApplied={onModelSelectionApplied}
                 options={modelSourceOptions}
                 popoverPlacement={popoverPlacement}
                 onQuickCompare={onQuickCompareWith}

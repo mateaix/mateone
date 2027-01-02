@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AttachedContextChip } from './composerPalette';
 import { COMPOSER_STEER_EVENT } from './composerDeliveryPrefs';
 
@@ -258,6 +258,7 @@ export function useTurnQueue(params: {
   const initialBucket = readSessionQueueBucket(sessionId);
   const [queue, setQueue] = useState<QueuedTurnEntry[]>(initialBucket.entries);
   const [queueHeld, setQueueHeld] = useState<boolean>(initialBucket.held);
+  const [steeringIds, setSteeringIds] = useState<string[]>([]);
   const dispatchingRef = useRef(false);
   const activeSessionIdRef = useRef<string | null>(sessionId);
   const loadedKeyRef = useRef<string>(activeBucketKey);
@@ -274,6 +275,7 @@ export function useTurnQueue(params: {
     const restored = readSessionQueueBucket(sessionId);
     setQueue(restored.entries);
     setQueueHeld(restored.held);
+    setSteeringIds([]);
   }, [sessionId, activeBucketKey]);
 
   // Persist current session queue bucket whenever queue or held flag mutates
@@ -300,6 +302,7 @@ export function useTurnQueue(params: {
 
   const removeQueuedTurn = useCallback((id: string) => {
     setQueue((prev) => prev.filter((item) => item.id !== id));
+    setSteeringIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : prev));
   }, []);
 
   const moveQueuedTurn = useCallback((id: string, delta: -1 | 1) => {
@@ -320,6 +323,7 @@ export function useTurnQueue(params: {
       const found = queue.find((item) => item.id === id) ?? null;
       if (found) {
         setQueue((prev) => prev.filter((item) => item.id !== id));
+        setSteeringIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : prev));
       }
       return found;
     },
@@ -340,6 +344,7 @@ export function useTurnQueue(params: {
       });
       setQueueHeld(false);
       if (streaming) {
+        setSteeringIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
         onAbortActiveStream();
         return 'steered';
       }
@@ -362,6 +367,7 @@ export function useTurnQueue(params: {
       setQueue((prev) => [item, ...prev.slice(0, MAX_ENTRIES_PER_SESSION - 1)]);
       setQueueHeld(false);
       if (streaming) {
+        setSteeringIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
         onAbortActiveStream();
       }
     },
@@ -390,6 +396,7 @@ export function useTurnQueue(params: {
 
   const clearQueue = useCallback(() => {
     setQueue([]);
+    setSteeringIds([]);
     clearSessionQueueBucket(sessionId);
   }, [sessionId]);
 
@@ -426,6 +433,7 @@ export function useTurnQueue(params: {
     const dispatchForSessionId = sessionId;
     dispatchingRef.current = true;
     setQueue(rest);
+    setSteeringIds((prev) => (prev.includes(next.id) ? prev.filter((item) => item !== next.id) : prev));
     writeSessionQueueBucket(dispatchForSessionId, { entries: rest, held: queueHeld });
     const handlePreDispatchFailure = (reason?: string) => {
       if (activeSessionIdRef.current === dispatchForSessionId) {
@@ -461,9 +469,12 @@ export function useTurnQueue(params: {
       });
   }, [sessionId, streaming, queueHeld, queue]);
 
+  const steeringIdSet = useMemo(() => new Set(steeringIds), [steeringIds]);
+
   return {
     queue,
     queueHeld,
+    steeringIds: steeringIdSet,
     setQueueHeld,
     enqueueTurn,
     removeQueuedTurn,

@@ -89,6 +89,7 @@ export function useSessionGoal({
     hasScheduledGoalContinuation(selectedId),
   );
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<'pause' | 'resume' | 'clear' | null>(null);
   const clearSyncError = useCallback(() => setSyncError(null), []);
   const noteSyncError = useCallback((err: unknown) => {
     const raw = err instanceof Error ? err.message : String(err || 'Sync failed');
@@ -482,8 +483,20 @@ export function useSessionGoal({
   const pauseGoal = useCallback(async () => {
     const current = goalRef.current;
     if (!current || (current.status !== 'active' && current.status !== 'usageLimited')) return;
+    const previous = current;
     cancelGoalTimersForSession(current.sessionId, 'all');
     setHasScheduledTimer(false);
+    const optimistic: SessionGoalRecord = {
+      ...current,
+      status: 'paused',
+      waitingSince: null,
+      usageResetAt: null,
+      updatedAt: Date.now(),
+    };
+    upsertTrackedGoal(optimistic);
+    goalRef.current = optimistic;
+    setGoal(optimistic);
+    setPendingAction('pause');
     try {
       const updated = await updateSessionGoal(current.id, {
         status: 'paused',
@@ -493,8 +506,10 @@ export function useSessionGoal({
       setSyncError(null);
       loadSeqRef.current += 1;
       upsertTrackedGoal(updated);
-      goalRef.current = updated;
-      setGoal(updated);
+      if (selectedIdRef.current === updated.sessionId) {
+        goalRef.current = updated;
+        setGoal(updated);
+      }
       if (updated.sessionId) {
         recordGoalMilestone({
           sessionId: updated.sessionId,
@@ -507,7 +522,14 @@ export function useSessionGoal({
       }
     } catch (err) {
       console.warn('[goal] updateSessionGoal failed in pauseGoal', err);
+      upsertTrackedGoal(previous);
+      if (selectedIdRef.current === previous.sessionId) {
+        goalRef.current = previous;
+        setGoal(previous);
+      }
       noteSyncError(err);
+    } finally {
+      setPendingAction(null);
     }
   }, [noteSyncError]);
 
@@ -521,59 +543,73 @@ export function useSessionGoal({
       openEditDialog();
       return;
     }
-    cancelGoalTimersForSession(targetSid, 'all');
-    finishGoalDispatchAttempt(targetSid, current.id);
-    const patch = {
-      status: 'active' as const,
-      noProgressStreak: 0,
-      waitingSince: null,
-      usageResetAt: null,
-      networkFirstFailedAt: null,
-      networkOnlineAttempts: 0,
-    };
-    let updated: SessionGoalRecord;
+    setPendingAction('resume');
     try {
-      updated = await updateSessionGoal(current.id, patch);
-      setSyncError(null);
-    } catch (err) {
-      console.warn('[goal] updateSessionGoal failed on explicit resume, continuing locally', err);
-      noteSyncError(err);
-      updated = {
-        ...current,
-        ...patch,
-        updatedAt: Date.now(),
+      cancelGoalTimersForSession(targetSid, 'all');
+      finishGoalDispatchAttempt(targetSid, current.id);
+      const patch = {
+        status: 'active' as const,
+        noProgressStreak: 0,
+        waitingSince: null,
+        usageResetAt: null,
+        networkFirstFailedAt: null,
+        networkOnlineAttempts: 0,
       };
+      let updated: SessionGoalRecord;
+      try {
+        updated = await updateSessionGoal(current.id, patch);
+        setSyncError(null);
+      } catch (err) {
+        console.warn('[goal] updateSessionGoal failed on explicit resume, continuing locally', err);
+        noteSyncError(err);
+        updated = {
+          ...current,
+          ...patch,
+          updatedAt: Date.now(),
+        };
+      }
+      loadSeqRef.current += 1;
+      upsertTrackedGoal(updated);
+      goalRef.current = updated;
+      setGoal(updated);
+      bootResumedGoalIdsRef.current.add(updated.id);
+      const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
+        turnNumber: updated.turnsUsed + 1,
+        lastReason: updated.lastReason,
+      });
+      const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
+        lastReason: updated.lastReason,
+      });
+      dispatchWithLedger(targetSid, updated.id, updated.turnsUsed + 1, userPrompt, sysDirective);
+    } finally {
+      setPendingAction(null);
     }
-    loadSeqRef.current += 1;
-    upsertTrackedGoal(updated);
-    goalRef.current = updated;
-    setGoal(updated);
-    bootResumedGoalIdsRef.current.add(updated.id);
-    const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
-      turnNumber: updated.turnsUsed + 1,
-      lastReason: updated.lastReason,
-    });
-    const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
-      lastReason: updated.lastReason,
-    });
-    dispatchWithLedger(targetSid, updated.id, updated.turnsUsed + 1, userPrompt, sysDirective);
   }, [openEditDialog, dispatchWithLedger, noteSyncError]);
 
   const clearGoal = useCallback(async () => {
     const current = goalRef.current;
     if (!current) return;
+    const previous = current;
     cancelGoalTimersForSession(current.sessionId, 'all');
     removeTrackedGoal(current.sessionId);
     loadSeqRef.current += 1;
     goalRef.current = null;
     setGoal(null);
     setHasScheduledTimer(false);
+    setPendingAction('clear');
     try {
       await deleteSessionGoal(current.id);
       setSyncError(null);
     } catch (err) {
       console.warn('[goal] deleteSessionGoal failed in clearGoal', err);
+      upsertTrackedGoal(previous);
+      if (selectedIdRef.current === previous.sessionId) {
+        goalRef.current = previous;
+        setGoal(previous);
+      }
       noteSyncError(err);
+    } finally {
+      setPendingAction(null);
     }
   }, [noteSyncError]);
 
@@ -726,6 +762,7 @@ export function useSessionGoal({
     goal,
     hasScheduledTimer,
     syncError,
+    pendingAction,
     clearSyncError,
     dialogOpen,
     dialogMode,

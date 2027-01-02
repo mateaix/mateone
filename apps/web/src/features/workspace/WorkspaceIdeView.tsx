@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import type { WorkspacePermissionMode } from './permissionModes';
 import { ENTERPRISE_EVENT_NAME, type EnterpriseRealtimeEvent } from '../../lib/enterpriseEventStream';
 import { apiRequest } from '../../lib/api';
@@ -130,8 +131,15 @@ import {
   shouldPrependGoalInactiveNote,
 } from './goalProtocol';
 import { useSessionGoal } from './useSessionGoal';
+import {
+  GOAL_RUNTIME_CHANGED_EVENT,
+  getTrackedSessionGoals,
+} from './goalRuntimeManager';
 import { getCompactionStormTracker } from './compactionStormGuard';
 import { publishGoalSessionIntervention } from './goalInterventionBus';
+import { trackStop, useStopPending } from './pendingStopTracker';
+import { shouldAutoRetryOnModelSwitch } from './modelSwitchRecovery';
+import { resolveComposerRuntimeStatus } from './composerRuntimeStatus';
 import {
   buildModelSourceOptions,
   reconcileLocalModelSelectionPure,
@@ -413,6 +421,15 @@ export function WorkspaceIdeView({
 
   const arenaAbortRef = useRef<AbortController | null>(null); const activeCliTurnIdRef = useRef<string | null>(null);
   const arenaHandleRef = useRef<SessionStreamHandle | null>(null); const externalCliSessionRef = useRef<Record<string, string>>({});
+  const sessionStopKey = `turn:${selectedId ?? '__new__'}`;
+  const stopPendingForSession = useStopPending(sessionStopKey, streaming);
+  const effectiveStopping = stopping || stopPendingForSession;
+  const [goalRuntimeTick, setGoalRuntimeTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setGoalRuntimeTick((n) => n + 1);
+    window.addEventListener(GOAL_RUNTIME_CHANGED_EVENT, bump);
+    return () => window.removeEventListener(GOAL_RUNTIME_CHANGED_EVENT, bump);
+  }, []);
   const lastTurnChipsRef = useRef<AttachedContextChip[]>([]); const skipNextDetailLoadRef = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId); selectedIdRef.current = selectedId;
   const composerSnapshotRef = useRef<{
@@ -433,12 +450,13 @@ export function WorkspaceIdeView({
   const closeInspectorActionRef = useRef<() => void>(() => setInspectorOpen(false));
   useWorkspaceShortcuts({
     streaming,
-    stopping,
+    stopping: effectiveStopping,
     inspectorOpen,
     triggerActiveRef,
     onToggleInspector: () => setInspectorOpen((v) => !v),
     onCloseInspector: () => closeInspectorActionRef.current(),
     onStopStream: () => {
+      trackStop(sessionStopKey);
       if (selectedId) {
         turnStopRegistryRef.current.noteStop(selectedId, 'escape');
         clearInFlightTurn(selectedId);
@@ -1257,6 +1275,7 @@ export function WorkspaceIdeView({
     let turnFailed = false;
     let turnErrorMsg: string | undefined;
     let turnSawToolUse = false;
+    let withdrawnBeforeDispatch = false;
     let userTurnPersisted = skipUserPersistence;
     let latestTurnDetail: SessionDetailView | null = null;
     let didAutoFailover = false;
@@ -1281,6 +1300,10 @@ export function WorkspaceIdeView({
       }
     };
     const abortBeforeDispatch = () => {
+      withdrawnBeforeDispatch = true;
+      if (activeTargetSessionId && turnGen > 0) {
+        turnStopRegistryRef.current.forgetWithdrawnStop(activeTargetSessionId, turnGen);
+      }
       clearSessionInterrupted(handle.getKey());
       clearSessionInterrupted(activeTargetSessionId);
       recoverUnsentPayloadIfNeeded();
@@ -1723,6 +1746,7 @@ export function WorkspaceIdeView({
             ? turnStopRegistryRef.current.consumeStop(activeTargetSessionId, turnGen)
             : null;
         const shouldPreserveForRecovery =
+          !withdrawnBeforeDispatch &&
           !stopTrigger &&
           Boolean(activeTargetSessionId) &&
           (isAppUnloadingRef.current ||
@@ -1736,7 +1760,7 @@ export function WorkspaceIdeView({
           setResumableBannerTick((n) => n + 1);
         } else {
           if (activeTargetSessionId && turnGen > 0 && !turnCompleted && !turnFailed) {
-            turnStopRegistryRef.current.withdrawUnstartedTurn(activeTargetSessionId, turnGen);
+            turnStopRegistryRef.current.forgetWithdrawnStop(activeTargetSessionId, turnGen);
           }
           clearInFlightTurn(activeTargetSessionId);
           setResumableBannerTick((n) => n + 1);
@@ -1775,25 +1799,27 @@ export function WorkspaceIdeView({
           if (tokensThisTurn > 0) {
             getCompactionStormTracker(activeTargetSessionId).recordOutputTokens(tokensThisTurn);
           }
-          const turnEnd = classifyTurnEnd({
-            completed: turnCompleted,
-            interrupted: turnInterrupted,
-            unloading: isAppUnloadingRef.current,
-            stopTrigger,
-            errorMessage: turnErrorMsg || null,
-          });
-          void sessionGoal.onTurnFinished({
-            sessionId: activeTargetSessionId,
-            origin: options?.goalOrigin === 'goal' ? 'goal' : 'user',
-            assistantText: lastAssistant?.contentText ?? '',
-            sawToolUse: turnSawToolUse,
-            tokensThisTurn,
-            errored: turnFailed,
-            errorMessage: turnErrorMsg,
-            aborted: handle.abortController.signal.aborted,
-            turnEndOutcome: turnEnd.outcome,
-            turnEndTrigger: turnEnd.trigger,
-          });
+          if (!withdrawnBeforeDispatch) {
+            const turnEnd = classifyTurnEnd({
+              completed: turnCompleted,
+              interrupted: turnInterrupted,
+              unloading: isAppUnloadingRef.current,
+              stopTrigger,
+              errorMessage: turnErrorMsg || null,
+            });
+            void sessionGoal.onTurnFinished({
+              sessionId: activeTargetSessionId,
+              origin: options?.goalOrigin === 'goal' ? 'goal' : 'user',
+              assistantText: lastAssistant?.contentText ?? '',
+              sawToolUse: turnSawToolUse,
+              tokensThisTurn,
+              errored: turnFailed,
+              errorMessage: turnErrorMsg,
+              aborted: handle.abortController.signal.aborted,
+              turnEndOutcome: turnEnd.outcome,
+              turnEndTrigger: turnEnd.trigger,
+            });
+          }
         }
       }
     }
@@ -2064,6 +2090,100 @@ export function WorkspaceIdeView({
   const suggestionSets = useMemo(() => buildSuggestionSets(t), [t]);
   const visibleSuggestions = suggestionSets[suggestionBatch % suggestionSets.length];
 
+  const handleModelSelectionApplied = useCallback(
+    (nextVal: string, prevVal: string) => {
+      const msgs = detail?.session.session.id === selectedId ? detail.messages : [];
+      const lastUserPrompt = [...msgs]
+        .reverse()
+        .find((m) => m.role === 'user' && m.contentText?.trim())
+        ?.contentText?.trim();
+      const action = shouldAutoRetryOnModelSwitch({
+        previousSelection: prevVal,
+        nextSelection: nextVal,
+        streaming,
+        errorText: chatError,
+        hasHeldQueue: turnQueue.queueHeld && turnQueue.queue.length > 0,
+        lastUserPrompt,
+        isCompareMode: compareMode,
+        stoppedBeforeDispatchNotice: t('stream.stoppedBeforeDispatchNotice'),
+      });
+      if (action === 'resume_held_queue') {
+        setSessionError(selectedId, null);
+        turnQueue.setQueueHeld(false);
+      } else if (action === 'retry_failed_turn' && lastUserPrompt) {
+        handleRetryUnanswered(lastUserPrompt, nextVal);
+      }
+    },
+    [
+      detail,
+      selectedId,
+      streaming,
+      chatError,
+      turnQueue,
+      compareMode,
+      t,
+      setSessionError,
+    ],
+  );
+
+  const activeBackgroundGoalCount = useMemo(() => {
+    void goalRuntimeTick;
+    const all = getTrackedSessionGoals();
+    return Object.values(all).filter(
+      (g) => g.status === 'active' && g.waitingSince == null && g.sessionId !== selectedId,
+    ).length;
+  }, [goalRuntimeTick, selectedId]);
+
+  const pendingPermissionsCount = useMemo(
+    () =>
+      eng.permissionCards.filter(
+        (c) => c.status === 'pending' || c.status === 'resolving',
+      ).length,
+    [eng.permissionCards],
+  );
+
+  const runtimeStatus = resolveComposerRuntimeStatus({
+    streaming,
+    stopping: effectiveStopping,
+    reconnecting: streamStatus?.stage === 'retrying',
+    pendingPermissionsCount,
+    queuedCount: turnQueue.queue.length,
+    queueHeld: turnQueue.queueHeld,
+    activeBackgroundGoalCount,
+  });
+
+  const runtimeStatusNode =
+    runtimeStatus.kind === 'none' ? null : (
+      <div
+        data-testid="composer-runtime-status"
+        data-status-kind={runtimeStatus.kind}
+        className="mb-1.5 flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px]"
+        style={{
+          backgroundColor: 'var(--mo-bg-surface)',
+          borderColor: 'var(--mo-border-default)',
+          color:
+            runtimeStatus.kind === 'waiting_permission'
+              ? '#d97706'
+              : 'var(--mo-fg-secondary)',
+        }}
+      >
+        {(runtimeStatus.kind === 'stopping' || runtimeStatus.kind === 'reconnecting') && (
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+        )}
+        <span className="truncate font-medium">
+          {runtimeStatus.kind === 'stopping'
+            ? t('runtimeStatus.stopping')
+            : runtimeStatus.kind === 'reconnecting'
+              ? t('runtimeStatus.reconnecting')
+              : runtimeStatus.kind === 'waiting_permission'
+                ? t('runtimeStatus.waitingPermission', { count: runtimeStatus.count ?? 1 })
+                : runtimeStatus.kind === 'queued_waiting'
+                  ? t('runtimeStatus.queuedWaiting', { count: runtimeStatus.count ?? 1 })
+                  : t('runtimeStatus.backgroundGoal', { count: runtimeStatus.count ?? 1 })}
+        </span>
+      </div>
+    );
+
   const renderComposerCard = (popoverPlacement: 'above' | 'below') => (
     <WorkspaceComposer
       popoverPlacement={popoverPlacement}
@@ -2116,6 +2236,7 @@ export function WorkspaceIdeView({
       onInsertComposerChar={insertComposerChar}
       modelSelection={modelSelection}
       onModelSelectionChange={handleModelSelectionChange}
+      onModelSelectionApplied={handleModelSelectionApplied}
       modelSourceOptions={modelSourceOptions}
       skills={skills} mcpServers={skillMcp.mcpServers} liveMcpTools={skillMcp.liveMcpTools}
       onOpenModelsSettings={onNavigateSection ? () => onNavigateSection('models') : undefined}
@@ -2149,8 +2270,9 @@ export function WorkspaceIdeView({
       workspaceRoot={workspaceRoot}
       onWorkspaceRootChange={setWorkspaceRoot}
       streaming={streaming}
-      stopping={stopping}
+      stopping={effectiveStopping}
       onStopStream={() => {
+        trackStop(sessionStopKey);
         if (selectedId) {
           turnStopRegistryRef.current.noteStop(selectedId, 'stop_button');
           clearInFlightTurn(selectedId);
@@ -2161,12 +2283,14 @@ export function WorkspaceIdeView({
         arenaAbortRef.current?.abort();
       }}
       onQueueWhileStreaming={handleQueueWhileStreaming}
+      runtimeStatusNode={runtimeStatusNode}
       goalBannerNode={
         <GoalIndicator
           goal={sessionGoal.goal}
           isStreaming={streaming}
           hasScheduledTimer={sessionGoal.hasScheduledTimer}
           syncError={sessionGoal.syncError}
+          pendingAction={sessionGoal.pendingAction}
           onDismissSyncError={sessionGoal.clearSyncError}
           onEdit={sessionGoal.openEditDialog}
           onPause={() => void sessionGoal.pauseGoal()}
@@ -2178,6 +2302,7 @@ export function WorkspaceIdeView({
         <PendingQueuePanel
           queue={turnQueue.queue}
           queueHeld={turnQueue.queueHeld}
+          steeringIds={turnQueue.steeringIds}
           isZh={isZh}
           onToggleHold={() => turnQueue.setQueueHeld((h) => !h)}
           onMove={turnQueue.moveQueuedTurn}
@@ -2555,7 +2680,7 @@ export function WorkspaceIdeView({
             onEditMessage={handleEditMessage}
             onCommitInlineEdit={handleCommitInlineEdit}
             onContinueInterrupted={() => void handleSendStream(t('stream.continueInterruptedPrompt'))}
-            onQuickSendPrompt={(prompt) => void handleSendStream(prompt)}
+            onQuickSendPrompt={(prompt) => handleSendStream(prompt)}
             onRegenerateMessage={(assistantMsg, prevUser) => void handleRegenerateMessage(assistantMsg, prevUser)}
             onShareSession={handleShareSession}
             onNavigateSection={onNavigateSection}

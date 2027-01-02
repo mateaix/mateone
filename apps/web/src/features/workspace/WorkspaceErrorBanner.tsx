@@ -225,6 +225,7 @@ export function WorkspaceErrorBanner({
             isRateLimited ||
             isModelUnavailable ||
             isUpstreamUnreachable ||
+            isContextOverflow ||
             isLoopbackRefused) && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span
@@ -243,9 +244,11 @@ export function WorkspaceErrorBanner({
                       ? t('errorBanner.rateLimitTag')
                       : isModelUnavailable
                         ? t('errorBanner.modelUnavailableTag')
-                        : isLoopbackRefused
-                          ? t('errorBanner.loopbackTag')
-                          : t('errorBanner.upstreamTag')}
+                        : isContextOverflow
+                          ? t('errorBanner.contextOverflowTag')
+                          : isLoopbackRefused
+                            ? t('errorBanner.loopbackTag')
+                            : t('errorBanner.upstreamTag')}
               </span>
               <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {isStallError
@@ -256,9 +259,11 @@ export function WorkspaceErrorBanner({
                       ? t('errorBanner.rateLimitDesc')
                       : isModelUnavailable
                         ? t('errorBanner.modelUnavailableDesc')
-                        : isLoopbackRefused
-                          ? t('errorBanner.loopbackDesc')
-                          : t('errorBanner.upstreamDesc')}
+                        : isContextOverflow
+                          ? t('errorBanner.contextOverflowDesc')
+                          : isLoopbackRefused
+                            ? t('errorBanner.loopbackDesc')
+                            : t('errorBanner.upstreamDesc')}
               </span>
             </div>
           )}
@@ -382,7 +387,7 @@ export function WorkspaceErrorBanner({
                     color: 'var(--mo-send-fg)',
                   }}
                 >
-                  <span>{isZh ? '压缩上下文' : 'Compact context'}</span>
+                  <span>{t('errorBanner.compactContextBtn')}</span>
                 </button>
               )}
 

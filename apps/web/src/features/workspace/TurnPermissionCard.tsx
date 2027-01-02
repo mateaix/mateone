@@ -1,9 +1,11 @@
-import { AlertTriangle, Check, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Check, Loader2, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import type { PendingPermissionItem } from '../../lib/engineeringApi';
+import { useDecisionInFlight } from './inFlightDecisionStore';
 
 export interface PermissionCardEntry extends PendingPermissionItem {
   status: 'pending' | 'resolving' | 'allowed' | 'rejected';
   resolvedLabel?: string;
+  errorText?: string | null;
 }
 
 export interface TurnPermissionCardProps {
@@ -70,7 +72,9 @@ export function TurnPermissionCard({ entry, t, onResolve }: TurnPermissionCardPr
   const allowOnceOpt = entry.options.find((o) => o.kind === 'allow_once')?.optionId;
   const allowSessionOpt = entry.options.find((o) => o.kind === 'allow_always' || o.kind === 'allow_session')?.optionId;
   const rejectOpt = entry.options.find((o) => o.kind.startsWith('reject'))?.optionId;
-  const busy = entry.status === 'resolving';
+  const decisionKey = `${entry.sessionId ?? 'global'}:${entry.requestId}`;
+  const inFlightAction = useDecisionInFlight(decisionKey);
+  const busy = entry.status === 'resolving' || inFlightAction !== null;
 
   return (
     <div
@@ -136,6 +140,20 @@ export function TurnPermissionCard({ entry, t, onResolve }: TurnPermissionCardPr
         </ul>
       )}
 
+      {entry.errorText && (
+        <div
+          data-testid="permission-card-error"
+          className="mt-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+          style={{
+            borderColor: 'rgba(239, 68, 68, 0.35)',
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            color: '#ef4444',
+          }}
+        >
+          {t('eng.perm.submitFailed')}: {entry.errorText}
+        </div>
+      )}
+
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
           {t('eng.perm.waiting')}
@@ -151,8 +169,17 @@ export function TurnPermissionCard({ entry, t, onResolve }: TurnPermissionCardPr
               color: '#ef4444',
             }}
           >
-            <X className="h-3 w-3" />
-            <span>{t('eng.perm.deny')}</span>
+            {inFlightAction === 'reject' ? (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>{t('eng.perm.submitting')}</span>
+              </>
+            ) : (
+              <>
+                <X className="h-3 w-3" />
+                <span>{t('eng.perm.deny')}</span>
+              </>
+            )}
           </button>
           <button
             type="button"
@@ -165,8 +192,17 @@ export function TurnPermissionCard({ entry, t, onResolve }: TurnPermissionCardPr
               color: 'var(--mo-fg-primary)',
             }}
           >
-            <ShieldCheck className="h-3 w-3" />
-            <span>{t('eng.perm.allowSession')}</span>
+            {inFlightAction === 'allow_session' ? (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>{t('eng.perm.submitting')}</span>
+              </>
+            ) : (
+              <>
+                <ShieldCheck className="h-3 w-3" />
+                <span>{t('eng.perm.allowSession')}</span>
+              </>
+            )}
           </button>
           <button
             type="button"
@@ -178,8 +214,17 @@ export function TurnPermissionCard({ entry, t, onResolve }: TurnPermissionCardPr
               color: 'var(--mo-send-fg)',
             }}
           >
-            <Check className="h-3 w-3" />
-            <span>{t('eng.perm.allowOnce')}</span>
+            {inFlightAction === 'allow_once' ? (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>{t('eng.perm.submitting')}</span>
+              </>
+            ) : (
+              <>
+                <Check className="h-3 w-3" />
+                <span>{t('eng.perm.allowOnce')}</span>
+              </>
+            )}
           </button>
         </div>
       </div>

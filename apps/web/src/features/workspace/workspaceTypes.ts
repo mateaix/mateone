@@ -7,6 +7,7 @@ import { parseAttachedImagesFromPrompt, type ParsedImageAttachment } from './com
 import type { BotSummary } from './composerPalette';
 import type { ConsensusDebateState } from './consensusDebate';
 import { parseProcessNotes } from './turnProcessNotes';
+import { parseTurnEndRecord, type TurnEndRecord } from './turnEndClassifier';
 import { collapseCarriageReturnProgress } from './mcpToolLoop';
 import { formatModelShort } from './usageDisplay';
 
@@ -580,6 +581,7 @@ export function parseUsageBadge(usageJson: string | null): {
   stopped?: boolean;
   interrupted?: boolean;
   externalSessionId?: string;
+  turnEnd?: TurnEndRecord;
 } | null {
   if (!usageJson) return null;
   try {
@@ -600,6 +602,7 @@ export function parseUsageBadge(usageJson: string | null): {
       stopped?: boolean;
       interrupted?: boolean;
       externalSessionId?: string;
+      turnEnd?: unknown;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
     const model =
@@ -643,6 +646,7 @@ export function parseUsageBadge(usageJson: string | null): {
         typeof parsed.externalSessionId === 'string' && parsed.externalSessionId.trim()
           ? parsed.externalSessionId.trim()
           : undefined,
+      turnEnd: parseTurnEndRecord(parsed.turnEnd),
     };
   } catch {
     return null;

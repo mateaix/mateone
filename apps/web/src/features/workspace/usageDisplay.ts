@@ -1,5 +1,6 @@
 import { translate } from '../../i18n';
 import { formatCompactTokens } from './sessionTelemetry';
+import type { TurnEndRecord } from './turnEndClassifier';
 
 export interface UsageBadgeDetails {
   live: boolean;
@@ -16,6 +17,7 @@ export interface UsageBadgeDetails {
   stopped?: boolean;
   interrupted?: boolean;
   externalSessionId?: string;
+  turnEnd?: TurnEndRecord;
 }
 
 const CLI_LABEL_MAP: Record<string, string> = {

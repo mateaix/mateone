@@ -525,6 +525,15 @@ export function MessageActionBar({
               {t('stream.stoppedBadge')}
             </span>
           )}
+          {!badge?.stopped &&
+            (badge?.interrupted || badge?.turnEnd?.outcome === 'interrupted') && (
+              <span
+                data-testid="msg-interrupted-badge"
+                className="ml-1.5 inline-flex h-4 items-center rounded-full border border-amber-500/35 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+              >
+                {locale.startsWith('zh') ? '因中断未完成' : 'Interrupted'}
+              </span>
+            )}
         </>
       )}
     </div>

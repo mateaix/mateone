@@ -89,6 +89,10 @@ import {
   getActiveStreamingSessionIds,
 } from '../features/workspace/useStreamBuffer';
 import {
+  IN_FLIGHT_TURNS_CHANGED_EVENT,
+  getResumableSessionIds,
+} from '../features/workspace/inFlightTurnJournal';
+import {
   clearAllSessionUnread,
   clearSessionUnread,
   getHighestUnreadTone,
@@ -226,6 +230,7 @@ export function UnifiedSidebar({
     readCollapsedProjects(),
   );
   const [streamingIds, setStreamingIds] = useState<string[]>(() => getActiveStreamingSessionIds());
+  const [resumableIds, setResumableIds] = useState<string[]>(() => getResumableSessionIds());
   const runningAnchorsRef = useRef<Map<string, number>>(new Map());
   const [inlineSearchOpen, setInlineSearchOpen] = useState(false);
   const [inlineSearchQuery, setInlineSearchQuery] = useState('');
@@ -372,14 +377,18 @@ export function UnifiedSidebar({
   useEffect(() => {
     const syncUnread = () => setUnreadMap(readUnreadSessionMap());
     const syncStreaming = () => setStreamingIds(getActiveStreamingSessionIds());
+    const syncResumable = () => setResumableIds(getResumableSessionIds());
     const unsubUnread = subscribeUnreadChanges(syncUnread);
     window.addEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
+    window.addEventListener(IN_FLIGHT_TURNS_CHANGED_EVENT, syncResumable);
     return () => {
       unsubUnread();
       window.removeEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
+      window.removeEventListener(IN_FLIGHT_TURNS_CHANGED_EVENT, syncResumable);
     };
   }, []);
   const streamingSet = useMemo(() => new Set(streamingIds), [streamingIds]);
+  const resumableSet = useMemo(() => new Set(resumableIds), [resumableIds]);
   const collapsedProjectsSet = useMemo(() => new Set(collapsedProjectKeys), [collapsedProjectKeys]);
 
   // Anchor first-seen running timestamps so concurrent streaming doesn't jump sidebar order
@@ -853,6 +862,14 @@ export function UnifiedSidebar({
                   isMenuOpen ? 'hidden' : 'flex group-hover:hidden group-focus-within:hidden'
                 }`}
               >
+                {!streamingSet.has(sid) && resumableSet.has(sid) && (
+                  <span
+                    data-testid="sidebar-resumable-badge"
+                    className="inline-flex h-4 shrink-0 items-center rounded-full border border-amber-500/35 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+                  >
+                    {t('sidebar.generatingReply').includes('生成') ? '待续接' : 'Resume'}
+                  </span>
+                )}
                 {unreadMeta && (
                   <SidebarUnreadTag sid={sid} reason={unreadMeta.reason} t={t} compact />
                 )}

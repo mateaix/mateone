@@ -53,6 +53,10 @@ import {
 import { useI18n } from '../../i18n';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import { UiButton, UiInput, UiModal, UiPageHeader, UiSegmentedControl, UiSelect } from '../../components/ui';
+import {
+  isInterruptedTurnAutoResumeEnabled,
+  setInterruptedTurnAutoResumeEnabled,
+} from '../workspace/inFlightTurnJournal';
 import type { LocalDiscoveryReport } from '../models/types';
 
 interface RegionEndpoint {
@@ -115,6 +119,9 @@ export function SettingsView() {
   const [memoryModel, setMemoryModel] = useState('');
   const [utilityModel, setUtilityModel] = useState('');
   const [thresholdPct, setThresholdPct] = useState(80);
+  const [autoResumeInterrupted, setAutoResumeInterrupted] = useState(() =>
+    isInterruptedTurnAutoResumeEnabled(),
+  );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [prefsError, setPrefsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -781,6 +788,23 @@ export function SettingsView() {
                     onChange={(e) => setThresholdPct(Number(e.target.value))}
                     className="w-full"
                   />
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    data-testid="settings-auto-resume-toggle"
+                    checked={autoResumeInterrupted}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setAutoResumeInterrupted(next);
+                      setInterruptedTurnAutoResumeEnabled(next);
+                    }}
+                  />
+                  <span style={{ color: 'var(--mo-fg-primary)' }}>
+                    {locale.startsWith('zh')
+                      ? '应用重启或断流后自动续接未完成任务'
+                      : 'Auto-resume unfinished tasks after app restart or disconnect'}
+                  </span>
                 </label>
               </div>
 

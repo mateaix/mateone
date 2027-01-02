@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  IN_FLIGHT_TURNS_CHANGED_EVENT,
   buildRecoveryCheckpointPrompt,
   claimTurnForAutoResume,
+  dismissAllResumableTurns,
   dismissResumableTurn,
   extractLatestExternalSessionId,
+  getResumableSessionIds,
   isInterruptedTurnAutoResumeEnabled,
   isPersistedInterruptedAssistantMessage,
   isTransientStreamDisconnectError,
@@ -13,9 +16,15 @@ import {
   releaseBootAutoResumeClaim,
   resetBootAutoResumeClaimsForTest,
   setInterruptedTurnAutoResumeEnabled,
+  stripRecoveryCheckpointBlock,
   updateInFlightTurnCheckpoint,
   waitForLocalRuntimeHealth,
 } from '../features/workspace/inFlightTurnJournal';
+import {
+  classifyTurnEnd,
+  createTurnStopRegistry,
+  parseTurnEndRecord,
+} from '../features/workspace/turnEndClassifier';
 import { parseUsageBadge } from '../features/workspace/workspaceTypes';
 import { streamLocalCliTurn, streamLocalModelChat } from '../lib/localRuntime';
 
@@ -156,7 +165,8 @@ describe('restart recovery & stream interruption detection', () => {
     expect(claim?.attempt).toBe(1);
     expect(claim?.prompt).toContain('[MATEONE_RECOVERY_CHECKPOINT v1]');
     expect(claim?.prompt).toContain('I checked package layout and git status so far.');
-    expect(claim?.prompt).toContain('do not repeat completed tool calls');
+    expect(claim?.prompt).toContain('Do not repeat steps that already completed');
+    expect(claim?.prompt).toContain('rejected by user');
 
     // Second boot does not re-claim same interrupted assistant message
     resetBootAutoResumeClaimsForTest();
@@ -242,7 +252,106 @@ describe('restart recovery & stream interruption detection', () => {
     });
     expect(prompt).toContain('automatic recovery attempt 2');
     expect(prompt).not.toContain('x'.repeat(481));
-    expect(prompt.length).toBeLessThan(1_000);
+    expect(prompt.length).toBeLessThan(1_400);
+    expect(stripRecoveryCheckpointBlock(prompt)).toBe('Original task');
+  });
+
+  it('isolates turn stop triggers per generation and classifies turn endings accurately', () => {
+    const reg = createTurnStopRegistry();
+    const g1 = reg.beginTurn('sess-gen');
+    reg.noteStop('sess-gen', 'stop_button');
+    // Unstarted/withdrawn turn must clear its own stop mark so turn 2 does not inherit it
+    reg.withdrawUnstartedTurn('sess-gen', g1);
+    const g2 = reg.beginTurn('sess-gen');
+    expect(reg.consumeStop('sess-gen', g2)).toBeNull();
+    expect(reg.consumeStop('sess-gen', g1)).toBeNull();
+
+    // Stop note on g2 does not leak into g3 either
+    reg.noteStop('sess-gen', 'escape');
+    const g3 = reg.beginTurn('sess-gen');
+    expect(reg.consumeStop('sess-gen', g2)).toBeNull();
+    expect(reg.consumeStop('sess-gen', g3)).toBeNull();
+
+    const stopped = classifyTurnEnd({
+      completed: false,
+      interrupted: true,
+      unloading: false,
+      stopTrigger: 'escape',
+      endedAt: 100,
+    });
+    expect(stopped).toEqual({ outcome: 'stopped', trigger: 'escape', endedAt: 100 });
+
+    const restart = classifyTurnEnd({
+      completed: false,
+      interrupted: false,
+      unloading: true,
+      endedAt: 200,
+    });
+    expect(restart).toEqual({ outcome: 'interrupted', trigger: 'app_restart', endedAt: 200 });
+
+    const eof = classifyTurnEnd({
+      completed: false,
+      interrupted: true,
+      unloading: false,
+      endedAt: 300,
+    });
+    expect(eof).toEqual({ outcome: 'interrupted', trigger: 'stream_eof', endedAt: 300 });
+
+    const ok = classifyTurnEnd({
+      completed: true,
+      interrupted: false,
+      unloading: false,
+      stopTrigger: 'stop_button',
+      endedAt: 400,
+    });
+    expect(ok).toEqual({ outcome: 'completed', endedAt: 400 });
+    expect(parseTurnEndRecord(restart)).toEqual(restart);
+    expect(parseTurnEndRecord({ outcome: 'bogus' })).toBeUndefined();
+  });
+
+  it('enforces context-cleared and awaiting-answer eligibility guards and emits journal events', () => {
+    const now = 1_700_000_000_000;
+    const target = new EventTarget();
+    const prevWin = (globalThis as { window?: unknown }).window;
+    const storage = (prevWin as { localStorage: Storage }).localStorage;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: storage,
+        dispatchEvent: (ev: Event) => target.dispatchEvent(ev),
+      },
+    });
+    const spy = vi.fn();
+    target.addEventListener(IN_FLIGHT_TURNS_CHANGED_EVENT, spy);
+
+    try {
+      recordInFlightTurn({ sessionId: 's1', prompt: 'Task 1', startedAtMs: now - 5_000 });
+      recordInFlightTurn({ sessionId: 's2', prompt: 'Task 2', startedAtMs: now - 4_000 });
+      expect(getResumableSessionIds(now).sort()).toEqual(['s1', 's2']);
+      expect(spy).toHaveBeenCalledTimes(2);
+
+      const msgs = [{ id: 'u1', role: 'user', contentText: 'Task 1', createdAt: now - 5_000 }];
+      expect(
+        peekAutoResumeCandidate('s1', msgs, now, { awaitingUserAnswer: true }),
+      ).toBeNull();
+      expect(
+        claimTurnForAutoResume('s1', msgs, now, { awaitingUserAnswer: true }),
+      ).toBeNull();
+
+      // Context reset newer than turn start clears stale journal entry
+      expect(
+        peekAutoResumeCandidate('s1', msgs, now, { contextClearedAtMs: now - 1_000 }),
+      ).toBeNull();
+      expect(
+        claimTurnForAutoResume('s1', msgs, now, { contextClearedAtMs: now - 1_000 }),
+      ).toBeNull();
+      expect(getResumableSessionIds(now)).toEqual(['s2']);
+
+      dismissAllResumableTurns();
+      expect(getResumableSessionIds(now)).toEqual([]);
+    } finally {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWin });
+    }
   });
 
   it('keeps peekAutoResumeCandidate read-only and supports releaseBootAutoResumeClaim', () => {

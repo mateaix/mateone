@@ -27,7 +27,13 @@ import { normalizeBotProfile } from '../bots/companionTypes';
 import { bindCompanionTurnSession, findCompanionForSession } from '../bots/companionHistory';
 import { buildSkillAndMcpSystemPrompt, mergeSystemPrompts } from './skillMcpContext';
 import { useSkillMcpPalette } from './useSkillMcpPalette';
-import { handleContextResetCommand, sliceMessagesAfterReset } from '../bots/companionUxStore';
+import {
+  getSessionContextReset,
+  handleContextResetCommand,
+  sliceMessagesAfterReset,
+} from '../bots/companionUxStore';
+import { extractLatestClarificationCard } from './askUserQuestionParser';
+import { createTurnStopRegistry } from './turnEndClassifier';
 import { buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
 const SessionHandoffModal = lazy(() =>
@@ -98,6 +104,7 @@ import {
   CLI_HARNESSES_CACHE_KEY,
   claimTurnForAutoResume,
   clearInFlightTurn,
+  dismissAllResumableTurns,
   dismissResumableTurn,
   isTransientStreamDisconnectError,
   listResumableInFlightTurns,
@@ -228,8 +235,10 @@ export function WorkspaceIdeView({
   const [autoResumeNotice, setAutoResumeNotice] = useState<string | null>(null);
   const [resumableBannerTick, setResumableBannerTick] = useState(0);
   const isAppUnloadingRef = useRef(false);
-  const userStoppedSessionsRef = useRef<Set<string>>(new Set());
-  const activeTurnMetaRef = useRef<Map<string, { prompt: string; sessionTitle?: string }>>(new Map());
+  const turnStopRegistryRef = useRef(createTurnStopRegistry());
+  const activeTurnMetaRef = useRef<
+    Map<string, { prompt: string; sessionTitle?: string; latestProgress?: string }>
+  >(new Map());
 
   useEffect(() => {
     const onUnload = () => {
@@ -237,6 +246,7 @@ export function WorkspaceIdeView({
       for (const [sid, meta] of activeTurnMetaRef.current.entries()) {
         updateInFlightTurnCheckpoint(sid, {
           sessionTitle: meta.sessionTitle,
+          partialProgressSummary: meta.latestProgress,
           interruptedReason: 'app_restart',
         });
       }
@@ -410,7 +420,7 @@ export function WorkspaceIdeView({
     onCloseInspector: () => setInspectorOpen(false),
     onStopStream: () => {
       if (selectedId) {
-        userStoppedSessionsRef.current.add(selectedId);
+        turnStopRegistryRef.current.noteStop(selectedId, 'escape');
         clearInFlightTurn(selectedId);
         setResumableBannerTick((n) => n + 1);
       }
@@ -735,7 +745,11 @@ export function WorkspaceIdeView({
     if (!selectedId || !detail || detail.session.session.id !== selectedId || streaming || !modelsBootReady) {
       return;
     }
-    const candidate = peekAutoResumeCandidate(selectedId, detail.messages);
+    const resumeGuards = {
+      contextClearedAtMs: getSessionContextReset(selectedId)?.resetAtMs ?? null,
+      awaitingUserAnswer: Boolean(extractLatestClarificationCard(detail.messages)),
+    };
+    const candidate = peekAutoResumeCandidate(selectedId, detail.messages, Date.now(), resumeGuards);
     if (!candidate) return;
     if (!tier2LoadedRef.current) {
       void loadTier2Deferred();
@@ -766,7 +780,7 @@ export function WorkspaceIdeView({
       }
       if (ac.signal.aborted) return;
 
-      const claimed = claimTurnForAutoResume(selectedId, detail.messages);
+      const claimed = claimTurnForAutoResume(selectedId, detail.messages, Date.now(), resumeGuards);
       if (!claimed) return;
       if (claimed.externalSessionId) {
         const claimSel = claimed.modelSelection || modelSelection;
@@ -1195,6 +1209,9 @@ export function WorkspaceIdeView({
       activeBotChipName ?? selectedCompanion?.name ?? findLastCompanionName(detail?.messages ?? []),
     );
     let activeTargetSessionId = effectiveSelectedId;
+    let turnGen = effectiveSelectedId
+      ? turnStopRegistryRef.current.beginTurn(effectiveSelectedId)
+      : 0;
     let turnCompleted = false;
     let turnInterrupted = false;
     let turnFailed = false;
@@ -1212,6 +1229,10 @@ export function WorkspaceIdeView({
     let checkpointTextPreview = '';
     const flushLiveCheckpoint = (sid: string | null, summary: string, force = false) => {
       if (!sid || !summary.trim()) return;
+      const meta = activeTurnMetaRef.current.get(sid);
+      if (meta) {
+        meta.latestProgress = summary;
+      }
       const now = Date.now();
       if (!force && now - lastCheckpointWriteMs < 1_500) return;
       lastCheckpointWriteMs = now;
@@ -1409,7 +1430,9 @@ export function WorkspaceIdeView({
       }
 
       if (targetSessionId) {
-        userStoppedSessionsRef.current.delete(targetSessionId);
+        if (turnGen === 0) {
+          turnGen = turnStopRegistryRef.current.beginTurn(targetSessionId);
+        }
         const lastKnownMessageId = priorMessages[priorMessages.length - 1]?.id ?? null;
         const activeTitle =
           detail?.session.session.id === targetSessionId ? detail.session.session.title : undefined;
@@ -1608,11 +1631,12 @@ export function WorkspaceIdeView({
         activeTurnMetaRef.current.delete(activeTargetSessionId);
       }
       if (!didAutoFailover) {
-        const wasUserStopped = Boolean(
-          activeTargetSessionId && userStoppedSessionsRef.current.has(activeTargetSessionId),
-        );
+        const stopTrigger =
+          activeTargetSessionId && turnGen > 0
+            ? turnStopRegistryRef.current.consumeStop(activeTargetSessionId, turnGen)
+            : null;
         const shouldPreserveForRecovery =
-          !wasUserStopped &&
+          !stopTrigger &&
           Boolean(activeTargetSessionId) &&
           (isAppUnloadingRef.current ||
             turnInterrupted ||
@@ -1624,8 +1648,8 @@ export function WorkspaceIdeView({
           markSessionInterrupted(activeTargetSessionId);
           setResumableBannerTick((n) => n + 1);
         } else {
-          if (activeTargetSessionId) {
-            userStoppedSessionsRef.current.delete(activeTargetSessionId);
+          if (activeTargetSessionId && turnGen > 0 && !turnCompleted && !turnFailed) {
+            turnStopRegistryRef.current.withdrawUnstartedTurn(activeTargetSessionId, turnGen);
           }
           clearInFlightTurn(activeTargetSessionId);
           setResumableBannerTick((n) => n + 1);
@@ -1954,6 +1978,10 @@ export function WorkspaceIdeView({
       onCaretChange={setCaretPos}
       onSend={() => void handleSendStream()}
       onSteerWhileStreaming={() => {
+        if (selectedId) {
+          turnStopRegistryRef.current.noteStop(selectedId, 'steer');
+          clearInFlightTurn(selectedId);
+        }
         invalidateActiveSuggestion(activeSuggestionRef.current);
         turnQueue.enqueueAndSteerTurn({
           text: draft,
@@ -2005,7 +2033,7 @@ export function WorkspaceIdeView({
       streaming={streaming}
       onStopStream={() => {
         if (selectedId) {
-          userStoppedSessionsRef.current.add(selectedId);
+          turnStopRegistryRef.current.noteStop(selectedId, 'stop_button');
           clearInFlightTurn(selectedId);
           setResumableBannerTick((n) => n + 1);
         }
@@ -2251,6 +2279,19 @@ export function WorkspaceIdeView({
                 >
                   忽略
                 </button>
+                {otherResumable.length > 1 && (
+                  <button
+                    type="button"
+                    data-testid="other-resumable-dismiss-all"
+                    onClick={() => {
+                      dismissAllResumableTurns();
+                      setResumableBannerTick((n) => n + 1);
+                    }}
+                    className="cursor-pointer text-[11px] opacity-75 hover:opacity-100"
+                  >
+                    全部忽略
+                  </button>
+                )}
               </div>
             </div>
           );

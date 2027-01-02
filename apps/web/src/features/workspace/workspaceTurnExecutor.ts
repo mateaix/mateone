@@ -1019,7 +1019,15 @@ export async function executeCliTurnAndPersist(params: {
                 : {}),
               ...(savedExtId ? { externalSessionId: savedExtId } : {}),
               live: true,
-              ...(unloading ? { interrupted: true } : { stopped: true }),
+              ...(unloading
+                ? {
+                    interrupted: true,
+                    turnEnd: { outcome: 'interrupted', trigger: 'app_restart', endedAt: Date.now() },
+                  }
+                : {
+                    stopped: true,
+                    turnEnd: { outcome: 'stopped', trigger: 'stop_button', endedAt: Date.now() },
+                  }),
               changeSet: changeSetRef.current,
             }),
           }),
@@ -1091,6 +1099,7 @@ export async function executeCliTurnAndPersist(params: {
             ...(resolvedExtId ? { externalSessionId: resolvedExtId } : {}),
             live: true,
             interrupted: true,
+            turnEnd: { outcome: 'interrupted', trigger: 'stream_eof', endedAt: Date.now() },
             changeSet: changeSetRef.current,
           }),
         }),
@@ -1648,7 +1657,12 @@ export async function executeLocalModelTurnAndPersist(params: {
         companionName: params.companionMeta?.name,
         companionHarness: params.companionMeta?.harness,
         live: true,
-        ...(localRes.interrupted ? { interrupted: true } : {}),
+        ...(localRes.interrupted
+          ? {
+              interrupted: true,
+              turnEnd: { outcome: 'interrupted', trigger: 'stream_eof', endedAt: Date.now() },
+            }
+          : {}),
       }),
       fetchSessionDetail: params.fetchSessionDetail,
       applySessionDetail: params.applySessionDetail,
@@ -1689,7 +1703,15 @@ export async function executeLocalModelTurnAndPersist(params: {
             companionName: params.companionMeta?.name,
             companionHarness: params.companionMeta?.harness,
             live: true,
-            ...(unloading ? { interrupted: true } : { stopped: true }),
+            ...(unloading
+              ? {
+                  interrupted: true,
+                  turnEnd: { outcome: 'interrupted', trigger: 'app_restart', endedAt: Date.now() },
+                }
+              : {
+                  stopped: true,
+                  turnEnd: { outcome: 'stopped', trigger: 'stop_button', endedAt: Date.now() },
+                }),
           }),
           fetchSessionDetail: params.fetchSessionDetail,
           applySessionDetail: params.applySessionDetail,

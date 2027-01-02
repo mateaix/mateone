@@ -16,6 +16,8 @@ public interface BotGroupRepository {
 
     List<BotGroupMember> listMembers(String groupId);
 
+    boolean removeMember(String groupId, String botId);
+
     BotGroupMessage saveMessage(BotGroupMessage message);
 
     List<BotGroupMessage> listMessages(String groupId);

@@ -4889,5 +4889,6 @@
   "goal.milestone.objectiveUpdated": "Objective updated",
   "goal.milestone.compactionStorm": "Compaction storm stopped",
   "goal.history.toggle": "Turn history",
-  "goal.history.empty": "No completed turns recorded yet"
+  "goal.history.empty": "No completed turns recorded yet",
+  "goal.syncError": "Goal sync failed: {error}"
 }

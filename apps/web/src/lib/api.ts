@@ -216,6 +216,18 @@ async function trySilentLocalSkipRefresh(): Promise<string | null> {
   return refreshInFlight;
 }
 
+export function isLocalOnlyMcpRuntimePath(rawPath: string): boolean {
+  const pathOnly = rawPath.split('?')[0];
+  if (
+    pathOnly === '/api/v1/mcp/discover-local' ||
+    pathOnly === '/api/v1/mcp/duplicates' ||
+    pathOnly === '/api/v1/mcp/import-local'
+  ) {
+    return true;
+  }
+  return /^\/api\/v1\/mcp\/servers\/[^/]+\/(?:test|call)$/.test(pathOnly);
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -226,7 +238,10 @@ export async function apiRequest<T>(
     path.startsWith('/api/v1/auth/register') ||
     path.startsWith('/api/v1/auth/local-skip') ||
     path.startsWith('/api/v1/health');
-  if (shouldUseLocalWorkspaceStore() && !bypassOfflinePaths && path.startsWith('/api/')) {
+  if (
+    (shouldUseLocalWorkspaceStore() && !bypassOfflinePaths && path.startsWith('/api/')) ||
+    isLocalOnlyMcpRuntimePath(path)
+  ) {
     return handleLocalOfflineApiRequest<T>(path, options);
   }
 

@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -32,6 +33,18 @@ public class ImController {
     @GetMapping("/platforms")
     public ApiResponse<List<ImGatewayApplicationService.PlatformDescriptor>> listPlatforms() {
         return ApiResponse.ok(imService.listPlatforms());
+    }
+
+    @GetMapping("/defaults")
+    public ApiResponse<ImGatewayApplicationService.ImDefaultsView> getDefaults() {
+        return ApiResponse.ok(imService.getDefaults(AuthContext.requireAccountId()));
+    }
+
+    @PutMapping("/defaults")
+    public ApiResponse<ImGatewayApplicationService.ImDefaultsView> updateDefaults(
+            @RequestBody ImGatewayApplicationService.UpdateImDefaultsCommand cmd
+    ) {
+        return ApiResponse.ok(imService.updateDefaults(AuthContext.requireAccountId(), cmd));
     }
 
     @GetMapping("/bindings")

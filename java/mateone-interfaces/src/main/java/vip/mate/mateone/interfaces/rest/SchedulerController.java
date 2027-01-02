@@ -98,6 +98,11 @@ public class SchedulerController {
         return ApiResponse.ok(null);
     }
 
+    @PostMapping("/runs/{runId}/abort")
+    public ApiResponse<ScheduleRun> abortRun(@PathVariable("runId") String runId) {
+        return ApiResponse.ok(schedulerService.abortRun(AuthContext.requireAccountId(), runId));
+    }
+
     @GetMapping("/{id}/runs")
     public ApiResponse<List<ScheduleRun>> listRuns(@PathVariable("id") String id) {
         return ApiResponse.ok(schedulerService.listRuns(AuthContext.requireAccountId(), id));

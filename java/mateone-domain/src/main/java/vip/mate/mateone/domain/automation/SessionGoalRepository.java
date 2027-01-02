@@ -12,4 +12,10 @@ public interface SessionGoalRepository {
     List<SessionGoal> findByAccountId(String accountId, String sessionId);
 
     List<SessionGoal> findDueActiveGoals(long nowEpochMillis);
+
+    boolean deleteByIdAndAccountId(String id, String accountId);
+
+    default int deleteByAccountIdAndSessionId(String accountId, String sessionId) {
+        return 0;
+    }
 }

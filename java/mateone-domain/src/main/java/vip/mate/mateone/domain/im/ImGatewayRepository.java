@@ -18,4 +18,12 @@ public interface ImGatewayRepository {
     ImMessage saveMessage(ImMessage message);
 
     List<ImMessage> findMessagesByBindingId(String bindingId);
+
+    default Optional<ImAccountDefaults> findDefaultsByAccountId(String accountId) {
+        return Optional.empty();
+    }
+
+    default ImAccountDefaults saveDefaults(ImAccountDefaults defaults) {
+        return defaults;
+    }
 }

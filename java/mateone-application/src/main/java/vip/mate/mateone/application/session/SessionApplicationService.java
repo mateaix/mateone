@@ -229,6 +229,14 @@ public class SessionApplicationService {
         return toView(session, now);
     }
 
+    public List<SessionView> listSessions(String accountId) {
+        long now = Instant.now().toEpochMilli();
+        return sessionRepo.findByAccountId(accountId).stream()
+                .map(s -> toView(s, now))
+                .sorted(Comparator.comparingLong((SessionView v) -> v.session().updatedAt()).reversed())
+                .toList();
+    }
+
     public InboxGroupedView getGroupedInbox(String accountId) {
         long now = Instant.now().toEpochMilli();
         List<AgentSession> all = sessionRepo.findByAccountId(accountId);

@@ -89,6 +89,11 @@ public class BotGroupApplicationService {
         return groupRepo.listMembers(groupId);
     }
 
+    public boolean removeMember(String accountId, String groupId, String botId) {
+        requireOwnedGroup(accountId, groupId);
+        return groupRepo.removeMember(groupId, botId);
+    }
+
     public BotGroupMessage postMessage(String accountId, String groupId, PostGroupMessageCommand cmd) {
         requireOwnedGroup(accountId, groupId);
         if (cmd == null || cmd.contentText() == null || cmd.contentText().isBlank()) {

@@ -4889,5 +4889,6 @@
   "goal.milestone.objectiveUpdated": "Objetivo actualizado",
   "goal.milestone.compactionStorm": "Detenido por compactación repetida",
   "goal.history.toggle": "Historial de turnos",
-  "goal.history.empty": "Aún no hay turnos registrados"
+  "goal.history.empty": "Aún no hay turnos registrados",
+  "goal.syncError": "Error al sincronizar el objetivo: {error}"
 }

@@ -31,6 +31,10 @@ public interface ScheduleRepository {
         return Optional.empty();
     }
 
+    default Optional<ScheduleRun> findRunById(String runId) {
+        return Optional.empty();
+    }
+
     default boolean deleteRunById(String runId) {
         return false;
     }

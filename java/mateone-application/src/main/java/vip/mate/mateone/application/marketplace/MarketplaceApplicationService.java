@@ -52,6 +52,16 @@ public class MarketplaceApplicationService {
     ) {
     }
 
+    public record UpdateMcpServerCommand(
+            String name,
+            String transport,
+            String endpointOrCommand,
+            String envJson,
+            Boolean clearEnvSecret,
+            Boolean enabled
+    ) {
+    }
+
     public record McpServerView(
             String id,
             String name,
@@ -354,6 +364,45 @@ public class MarketplaceApplicationService {
                         Map.of("id", String.valueOf(id)),
                         "MCP server not found: " + id));
         return toView(mcpServerRepository.save(existing.withEnabled(enabled)));
+    }
+
+    public McpServerView updateMcpServer(String accountId, String id, UpdateMcpServerCommand cmd) {
+        CustomMcpServer existing = mcpServerRepository.findByIdAndAccountId(id, accountId)
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.mcp_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "MCP server not found: " + id));
+        if (cmd == null) {
+            return toView(existing);
+        }
+        String name = (cmd.name() != null && !cmd.name().isBlank()) ? cmd.name().trim() : existing.name();
+        String transport = (cmd.transport() != null && !cmd.transport().isBlank())
+                ? GhostManifestValidator.normalizeAndValidateTransport(cmd.transport())
+                : existing.transport();
+        String endpoint = (cmd.endpointOrCommand() != null && !cmd.endpointOrCommand().isBlank())
+                ? cmd.endpointOrCommand().trim()
+                : existing.endpointOrCommand();
+        String envEncrypted;
+        if (Boolean.TRUE.equals(cmd.clearEnvSecret())) {
+            envEncrypted = null;
+        } else if (cmd.envJson() != null && !cmd.envJson().isBlank()) {
+            envEncrypted = secretVault.encrypt(cmd.envJson());
+        } else {
+            envEncrypted = existing.envEncrypted();
+        }
+        boolean enabled = cmd.enabled() != null ? cmd.enabled() : existing.enabled();
+        CustomMcpServer saved = mcpServerRepository.save(new CustomMcpServer(
+                existing.id(),
+                existing.accountId(),
+                name,
+                transport,
+                endpoint,
+                envEncrypted,
+                enabled,
+                existing.createdAt()
+        ));
+        return toView(saved);
     }
 
     public void deleteMcpServer(String accountId, String id) {

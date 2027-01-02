@@ -2,6 +2,7 @@ package vip.mate.mateone.application.im;
 
 import vip.mate.mateone.application.port.ImTransportPort;
 import vip.mate.mateone.application.port.SecretVaultPort;
+import vip.mate.mateone.domain.im.ImAccountDefaults;
 import vip.mate.mateone.domain.im.ImBinding;
 import vip.mate.mateone.domain.im.ImGatewayRepository;
 import vip.mate.mateone.domain.im.ImMessage;
@@ -83,6 +84,30 @@ public class ImGatewayApplicationService {
     ) {
     }
 
+    public record ImDefaultsView(
+            String defaultBotId,
+            String defaultWorkingDir,
+            String groupPolicy,
+            boolean autoChunk
+    ) {
+        public static ImDefaultsView from(ImAccountDefaults d) {
+            return new ImDefaultsView(
+                    d.defaultBotId(),
+                    d.defaultWorkingDir(),
+                    d.groupPolicy() != null && !d.groupPolicy().isBlank() ? d.groupPolicy() : "mention_only",
+                    d.autoChunk()
+            );
+        }
+    }
+
+    public record UpdateImDefaultsCommand(
+            String defaultBotId,
+            String defaultWorkingDir,
+            String groupPolicy,
+            Boolean autoChunk
+    ) {
+    }
+
     public record ChannelNotificationReceipt(
             boolean delivered,
             String status,
@@ -119,6 +144,31 @@ public class ImGatewayApplicationService {
                     return new PlatformDescriptor(p, cap, port != null);
                 })
                 .toList();
+    }
+
+    public ImDefaultsView getDefaults(String accountId) {
+        ImAccountDefaults defaults = imRepo.findDefaultsByAccountId(accountId)
+                .orElseGet(() -> ImAccountDefaults.defaultFor(accountId, Instant.now().toEpochMilli()));
+        return ImDefaultsView.from(defaults);
+    }
+
+    public ImDefaultsView updateDefaults(String accountId, UpdateImDefaultsCommand cmd) {
+        long now = Instant.now().toEpochMilli();
+        ImAccountDefaults current = imRepo.findDefaultsByAccountId(accountId)
+                .orElseGet(() -> ImAccountDefaults.defaultFor(accountId, now));
+        if (cmd == null) {
+            return ImDefaultsView.from(current);
+        }
+        String botId = (cmd.defaultBotId() == null || cmd.defaultBotId().isBlank()) ? null : cmd.defaultBotId().trim();
+        String workingDir = (cmd.defaultWorkingDir() == null || cmd.defaultWorkingDir().isBlank()) ? null : cmd.defaultWorkingDir().trim();
+        String policy = (cmd.groupPolicy() == null || cmd.groupPolicy().isBlank())
+                ? current.groupPolicy()
+                : cmd.groupPolicy().trim();
+        boolean autoChunk = cmd.autoChunk() != null ? cmd.autoChunk() : current.autoChunk();
+        ImAccountDefaults saved = imRepo.saveDefaults(new ImAccountDefaults(
+                accountId, botId, workingDir, policy, autoChunk, now
+        ));
+        return ImDefaultsView.from(saved);
     }
 
     public ImBindingView createBinding(String accountId, CreateBindingCommand cmd) {

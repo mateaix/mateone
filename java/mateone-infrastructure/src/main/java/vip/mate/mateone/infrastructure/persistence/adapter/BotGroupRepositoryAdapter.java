@@ -114,6 +114,13 @@ public class BotGroupRepositoryAdapter implements BotGroupRepository {
     }
 
     @Override
+    public boolean removeMember(String groupId, String botId) {
+        return memberMapper.delete(new LambdaQueryWrapper<BotGroupMemberPO>()
+                .eq(BotGroupMemberPO::getGroupId, groupId)
+                .eq(BotGroupMemberPO::getBotId, botId)) > 0;
+    }
+
+    @Override
     public BotGroupMessage saveMessage(BotGroupMessage m) {
         BotGroupMessagePO po = new BotGroupMessagePO();
         po.setId(m.id());

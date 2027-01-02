@@ -742,6 +742,14 @@ export async function retryArenaSlotsPure<TTool>(params: {
   );
 }
 
+export function resolveTurnChangeSetForPersistence(
+  changeSet: TurnChangeSetItem | null,
+  capturedToolCount: number,
+): TurnChangeSetItem | null {
+  if (!changeSet || !changeSet.files?.length) return null;
+  return capturedToolCount > 0 ? changeSet : null;
+}
+
 export async function executeCliTurnAndPersist(params: {
   targetSessionId: string;
   cliKind: string;
@@ -960,8 +968,10 @@ export async function executeCliTurnAndPersist(params: {
         onPermissionResolved,
         onUsageUpdate,
         onTurnChangeSet: (cs) => {
-          changeSetRef.current = cs;
-          onTurnChangeSet?.(cs);
+          if (capturedTools.length > 0) {
+            changeSetRef.current = cs;
+            onTurnChangeSet?.(cs);
+          }
         },
         onDelta: (delta) => {
           narrationTracker.pushDelta(delta);
@@ -985,11 +995,15 @@ export async function executeCliTurnAndPersist(params: {
       flushPendingStream();
       activeCliTurnIdRef.current = null;
       await userPersistPromise;
+      const effectivePartialChangeSet = resolveTurnChangeSetForPersistence(
+        changeSetRef.current,
+        capturedTools.length,
+      );
       const hasPartial =
         Boolean(streamedText.trim()) ||
         Boolean(cliThinkingRef.current.trim()) ||
         capturedTools.length > 0 ||
-        Boolean(changeSetRef.current?.files?.length);
+        Boolean(effectivePartialChangeSet?.files?.length);
       if (hasPartial) {
         const partialDelivery = narrationTracker.resolveFinalDelivery(streamedText);
         const unloading = Boolean(isAppUnloading?.());
@@ -1028,7 +1042,7 @@ export async function executeCliTurnAndPersist(params: {
                     stopped: true,
                     turnEnd: { outcome: 'stopped', trigger: 'stop_button', endedAt: Date.now() },
                   }),
-              changeSet: changeSetRef.current,
+              changeSet: effectivePartialChangeSet,
             }),
           }),
         }).catch(() => null);
@@ -1052,7 +1066,11 @@ export async function executeCliTurnAndPersist(params: {
     externalCliSessionRef.current[resumeKey] = cliSummary.externalSessionId;
   }
   await userPersistPromise;
-  const hasChangeSet = Boolean(changeSetRef.current?.files?.length);
+  const effectiveChangeSet = resolveTurnChangeSetForPersistence(
+    changeSetRef.current,
+    capturedTools.length,
+  );
+  const hasChangeSet = Boolean(effectiveChangeSet?.files?.length);
   const resolvedExtId =
     cliSummary.externalSessionId ?? externalCliSessionRef.current[resumeKey] ?? null;
 
@@ -1100,7 +1118,7 @@ export async function executeCliTurnAndPersist(params: {
             live: true,
             interrupted: true,
             turnEnd: { outcome: 'interrupted', trigger: 'stream_eof', endedAt: Date.now() },
-            changeSet: changeSetRef.current,
+            changeSet: effectiveChangeSet,
           }),
         }),
       }).catch(() => null);
@@ -1161,7 +1179,7 @@ export async function executeCliTurnAndPersist(params: {
           : {}),
         live: true,
         externalSessionId: cliSummary.externalSessionId,
-        changeSet: changeSetRef.current,
+        changeSet: effectiveChangeSet,
       }),
     }),
   });

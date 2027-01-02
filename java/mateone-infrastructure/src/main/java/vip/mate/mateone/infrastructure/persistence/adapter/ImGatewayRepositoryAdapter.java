@@ -2,11 +2,14 @@ package vip.mate.mateone.infrastructure.persistence.adapter;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Repository;
+import vip.mate.mateone.domain.im.ImAccountDefaults;
 import vip.mate.mateone.domain.im.ImBinding;
 import vip.mate.mateone.domain.im.ImGatewayRepository;
 import vip.mate.mateone.domain.im.ImMessage;
+import vip.mate.mateone.infrastructure.persistence.mapper.ImAccountDefaultsMapper;
 import vip.mate.mateone.infrastructure.persistence.mapper.ImBindingMapper;
 import vip.mate.mateone.infrastructure.persistence.mapper.ImMessageMapper;
+import vip.mate.mateone.infrastructure.persistence.po.ImAccountDefaultsPO;
 import vip.mate.mateone.infrastructure.persistence.po.ImBindingPO;
 import vip.mate.mateone.infrastructure.persistence.po.ImMessagePO;
 
@@ -19,10 +22,16 @@ public class ImGatewayRepositoryAdapter implements ImGatewayRepository {
 
     private final ImBindingMapper bindingMapper;
     private final ImMessageMapper messageMapper;
+    private final ImAccountDefaultsMapper defaultsMapper;
 
-    public ImGatewayRepositoryAdapter(ImBindingMapper bindingMapper, ImMessageMapper messageMapper) {
+    public ImGatewayRepositoryAdapter(
+            ImBindingMapper bindingMapper,
+            ImMessageMapper messageMapper,
+            ImAccountDefaultsMapper defaultsMapper
+    ) {
         this.bindingMapper = bindingMapper;
         this.messageMapper = messageMapper;
+        this.defaultsMapper = defaultsMapper;
     }
 
     @Override
@@ -109,6 +118,36 @@ public class ImGatewayRepositoryAdapter implements ImGatewayRepository {
                         po.getAttachmentsJson(), po.getStatus(), po.getCreatedAt()
                 ))
                 .toList();
+    }
+
+    @Override
+    public Optional<ImAccountDefaults> findDefaultsByAccountId(String accountId) {
+        ImAccountDefaultsPO po = defaultsMapper.selectById(accountId);
+        return Optional.ofNullable(po).map(p -> new ImAccountDefaults(
+                p.getAccountId(),
+                p.getDefaultBotId(),
+                p.getDefaultWorkingDir(),
+                p.getGroupPolicy() != null && !p.getGroupPolicy().isBlank() ? p.getGroupPolicy() : "mention_only",
+                p.isAutoChunk(),
+                p.getUpdatedAt()
+        ));
+    }
+
+    @Override
+    public ImAccountDefaults saveDefaults(ImAccountDefaults d) {
+        ImAccountDefaultsPO po = new ImAccountDefaultsPO();
+        po.setAccountId(d.accountId());
+        po.setDefaultBotId(d.defaultBotId());
+        po.setDefaultWorkingDir(d.defaultWorkingDir());
+        po.setGroupPolicy(d.groupPolicy());
+        po.setAutoChunk(d.autoChunk());
+        po.setUpdatedAt(d.updatedAt());
+        if (defaultsMapper.selectById(d.accountId()) == null) {
+            defaultsMapper.insert(po);
+        } else {
+            defaultsMapper.updateById(po);
+        }
+        return d;
     }
 
     private static ImBindingPO toBindingPO(ImBinding b) {

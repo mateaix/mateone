@@ -4889,5 +4889,6 @@
   "goal.milestone.objectiveUpdated": "목표 수정됨",
   "goal.milestone.compactionStorm": "연속 압축으로 중지됨",
   "goal.history.toggle": "턴 기록",
-  "goal.history.empty": "기록된 턴이 아직 없습니다"
+  "goal.history.empty": "기록된 턴이 아직 없습니다",
+  "goal.syncError": "목표 동기화 실패: {error}"
 }

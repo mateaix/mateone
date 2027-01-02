@@ -4889,5 +4889,6 @@
   "goal.milestone.objectiveUpdated": "目标已更新",
   "goal.milestone.compactionStorm": "连续压缩已熔断",
   "goal.history.toggle": "轮次历史",
-  "goal.history.empty": "暂无已记录的轮次"
+  "goal.history.empty": "暂无已记录的轮次",
+  "goal.syncError": "目标同步失败：{error}"
 }

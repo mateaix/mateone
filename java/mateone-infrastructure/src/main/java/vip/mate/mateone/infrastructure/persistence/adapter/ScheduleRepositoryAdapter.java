@@ -139,6 +139,12 @@ public class ScheduleRepositoryAdapter implements ScheduleRepository {
     }
 
     @Override
+    public Optional<ScheduleRun> findRunById(String runId) {
+        ScheduleRunPO run = runMapper.selectById(runId);
+        return Optional.ofNullable(run).map(ScheduleRepositoryAdapter::toRunDomain);
+    }
+
+    @Override
     public boolean deleteRunById(String runId) {
         return runMapper.deleteById(runId) > 0;
     }

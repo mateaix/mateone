@@ -2166,6 +2166,8 @@ export function WorkspaceIdeView({
           goal={sessionGoal.goal}
           isStreaming={streaming}
           hasScheduledTimer={sessionGoal.hasScheduledTimer}
+          syncError={sessionGoal.syncError}
+          onDismissSyncError={sessionGoal.clearSyncError}
           onEdit={sessionGoal.openEditDialog}
           onPause={() => void sessionGoal.pauseGoal()}
           onResume={() => void sessionGoal.resumeGoal()}

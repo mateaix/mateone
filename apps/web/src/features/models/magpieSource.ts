@@ -257,7 +257,7 @@ export function writePersistedProbedModels(
     // ignore storage quota errors
   }
   if (custom?.id && apiPersist && models.length > 0) {
-    void apiPersist(`/api/v1/models/custom-providers/${custom.id}`, {
+    void apiPersist(`/api/v1/models/providers/${custom.id}`, {
       method: 'PUT',
       body: JSON.stringify({
         name: custom.name,

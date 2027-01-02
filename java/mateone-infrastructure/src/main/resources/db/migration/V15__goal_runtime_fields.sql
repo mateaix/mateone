@@ -1,0 +1,13 @@
+ALTER TABLE session_goals ADD COLUMN max_turns INT;
+ALTER TABLE session_goals ADD COLUMN budget_tokens BIGINT;
+ALTER TABLE session_goals ADD COLUMN no_progress_limit INT;
+ALTER TABLE session_goals ADD COLUMN turns_used INT NOT NULL DEFAULT 0;
+ALTER TABLE session_goals ADD COLUMN tokens_used BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE session_goals ADD COLUMN no_progress_streak INT NOT NULL DEFAULT 0;
+ALTER TABLE session_goals ADD COLUMN last_reason TEXT;
+ALTER TABLE session_goals ADD COLUMN waiting_since BIGINT;
+ALTER TABLE session_goals ADD COLUMN usage_reset_at BIGINT;
+ALTER TABLE session_goals ADD COLUMN network_first_failed_at BIGINT;
+ALTER TABLE session_goals ADD COLUMN network_online_attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE session_goals ADD COLUMN check_interval_ms BIGINT;
+ALTER TABLE session_goals ADD COLUMN started_at BIGINT;

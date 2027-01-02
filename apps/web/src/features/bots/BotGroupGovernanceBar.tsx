@@ -65,7 +65,7 @@ export function BotGroupGovernanceBar({
 
   useEffect(() => {
     let active = true;
-    void apiRequest<AutomationOptionItem[]>('/api/v1/automations')
+    void apiRequest<AutomationOptionItem[]>('/api/v1/schedules')
       .then((list) => {
         if (active && Array.isArray(list)) setAutomations(list);
       })

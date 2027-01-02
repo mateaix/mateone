@@ -46,6 +46,8 @@ export interface GoalIndicatorProps {
   goal: SessionGoalRecord | null;
   isStreaming?: boolean;
   hasScheduledTimer?: boolean;
+  syncError?: string | null;
+  onDismissSyncError?: () => void;
   onEdit: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -56,6 +58,8 @@ export function GoalIndicator({
   goal,
   isStreaming = false,
   hasScheduledTimer = false,
+  syncError = null,
+  onDismissSyncError,
   onEdit,
   onPause,
   onResume,
@@ -361,6 +365,33 @@ export function GoalIndicator({
               ? t('goal.hint.raiseBudgetOrResume')
               : t('goal.hint.replyOrResume')}
           </span>
+        </div>
+      )}
+
+      {syncError && (
+        <div
+          data-testid="goal-indicator-sync-error"
+          className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-[11px]"
+          style={{
+            borderColor: 'rgba(220,38,38,0.35)',
+            backgroundColor: 'rgba(220,38,38,0.08)',
+            color: '#dc2626',
+          }}
+        >
+          <span className="min-w-0 flex-1 break-words">
+            {t('goal.syncError', { error: syncError })}
+          </span>
+          {onDismissSyncError && (
+            <button
+              type="button"
+              aria-label={t('goal.actions.dismiss')}
+              onClick={onDismissSyncError}
+              className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded"
+              style={{ color: '#dc2626' }}
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
 

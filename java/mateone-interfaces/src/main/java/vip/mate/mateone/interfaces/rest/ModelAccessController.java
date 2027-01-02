@@ -69,7 +69,7 @@ public class ModelAccessController {
         return ApiResponse.ok(modelAccessService.probeProvider(AuthContext.requireAccountId(), cmd));
     }
 
-    @PutMapping("/providers/{id}")
+    @PutMapping({"/providers/{id}", "/custom-providers/{id}"})
     public ApiResponse<ModelAccessApplicationService.CustomProviderView> updateProvider(
             @PathVariable("id") String id,
             @RequestBody ModelAccessApplicationService.UpsertProviderCommand cmd

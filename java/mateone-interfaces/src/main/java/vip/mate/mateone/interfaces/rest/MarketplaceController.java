@@ -124,6 +124,14 @@ public class MarketplaceController {
         return ApiResponse.ok(marketplaceService.toggleMcpServer(AuthContext.requireAccountId(), id, enabled));
     }
 
+    @PutMapping("/api/v1/mcp/servers/{id}")
+    public ApiResponse<MarketplaceApplicationService.McpServerView> updateMcpServer(
+            @PathVariable("id") String id,
+            @RequestBody MarketplaceApplicationService.UpdateMcpServerCommand cmd
+    ) {
+        return ApiResponse.ok(marketplaceService.updateMcpServer(AuthContext.requireAccountId(), id, cmd));
+    }
+
     @DeleteMapping("/api/v1/mcp/servers/{id}")
     public ApiResponse<Void> deleteMcpServer(@PathVariable("id") String id) {
         marketplaceService.deleteMcpServer(AuthContext.requireAccountId(), id);

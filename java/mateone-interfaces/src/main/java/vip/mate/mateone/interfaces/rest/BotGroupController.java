@@ -18,6 +18,7 @@ import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/bot-groups")
@@ -59,6 +60,15 @@ public class BotGroupController {
     @GetMapping("/{id}/members")
     public ApiResponse<List<BotGroupMember>> listMembers(@PathVariable("id") String id) {
         return ApiResponse.ok(groupService.listMembers(AuthContext.requireAccountId(), id));
+    }
+
+    @DeleteMapping("/{id}/members/{memberId}")
+    public ApiResponse<Map<String, Object>> removeMember(
+            @PathVariable("id") String id,
+            @PathVariable("memberId") String memberId
+    ) {
+        boolean removed = groupService.removeMember(AuthContext.requireAccountId(), id, memberId);
+        return ApiResponse.ok(Map.of("deleted", removed));
     }
 
     @PostMapping("/{id}/messages")

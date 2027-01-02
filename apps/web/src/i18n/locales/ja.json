@@ -4889,5 +4889,6 @@
   "goal.milestone.objectiveUpdated": "目標を更新",
   "goal.milestone.compactionStorm": "連続圧縮で停止",
   "goal.history.toggle": "ターン履歴",
-  "goal.history.empty": "記録されたターンはまだありません"
+  "goal.history.empty": "記録されたターンはまだありません",
+  "goal.syncError": "目標の同期に失敗しました: {error}"
 }

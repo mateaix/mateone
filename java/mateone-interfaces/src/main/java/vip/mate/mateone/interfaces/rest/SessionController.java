@@ -67,6 +67,11 @@ public class SessionController {
         this.subagentService = subagentService;
     }
 
+    @GetMapping
+    public ApiResponse<List<SessionApplicationService.SessionView>> listSessions() {
+        return ApiResponse.ok(sessionService.listSessions(AuthContext.requireAccountId()));
+    }
+
     @PostMapping
     public ApiResponse<SessionApplicationService.SessionView> createSession(
             @RequestBody SessionApplicationService.CreateSessionCommand cmd

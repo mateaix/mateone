@@ -17,6 +17,7 @@ import {
   parseGoalVerdict,
 } from './goalProtocol';
 import { COMPACTION_STORM_REASON } from './compactionStormGuard';
+import { redactGoalSecretText } from './goalRecovery';
 import {
   createGoalSessionBarrier,
   planGoalEditTransition,
@@ -87,6 +88,12 @@ export function useSessionGoal({
   const [hasScheduledTimer, setHasScheduledTimer] = useState(() =>
     hasScheduledGoalContinuation(selectedId),
   );
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const clearSyncError = useCallback(() => setSyncError(null), []);
+  const noteSyncError = useCallback((err: unknown) => {
+    const raw = err instanceof Error ? err.message : String(err || 'Sync failed');
+    setSyncError(redactGoalSecretText(raw).slice(0, 180));
+  }, []);
 
   const goalRef = useRef<SessionGoalRecord | null>(goal);
   goalRef.current = goal;
@@ -273,9 +280,31 @@ export function useSessionGoal({
     [dispatchWithLedger],
   );
 
+  const maybeAutoResumeGoal = useCallback(
+    (sid: string, found: SessionGoalRecord) => {
+      const attemptState = classifyRestoredGoalAttempt(sid, found.id);
+      if (attemptState === 'settle-accepted') {
+        finishGoalDispatchAttempt(sid, found.id);
+      }
+      if (
+        attemptState !== 'manual-review' &&
+        found.status === 'active' &&
+        found.waitingSince == null &&
+        (found.maxTurns == null || found.turnsUsed < found.maxTurns) &&
+        !streamingRef.current &&
+        !bootResumedGoalIdsRef.current.has(found.id)
+      ) {
+        bootResumedGoalIdsRef.current.add(found.id);
+        scheduleContinuation(found, 1500);
+      }
+    },
+    [scheduleContinuation],
+  );
+
   // Load session-bound goal when selectedId changes — NEVER cancel other sessions' background timers!
   useEffect(() => {
     const seq = ++loadSeqRef.current;
+    setSyncError(null);
     if (!selectedId) {
       syncFromRuntime(null);
       return;
@@ -284,8 +313,12 @@ export function useSessionGoal({
     if (cached) {
       goalRef.current = cached;
       setGoal(cached);
-      setHasScheduledTimer(hasScheduledGoalContinuation(selectedId));
+      const hasTimer = hasScheduledGoalContinuation(selectedId);
+      setHasScheduledTimer(hasTimer);
       armBackgroundTimersForGoal(cached);
+      if (!hasTimer) {
+        maybeAutoResumeGoal(selectedId, cached);
+      }
       return;
     }
     void fetchSessionGoal(selectedId)
@@ -300,27 +333,13 @@ export function useSessionGoal({
         goalRef.current = found;
         setGoal(found);
         armBackgroundTimersForGoal(found);
-        const attemptState = classifyRestoredGoalAttempt(selectedId, found.id);
-        if (attemptState === 'settle-accepted') {
-          finishGoalDispatchAttempt(selectedId, found.id);
-        }
-        if (
-          attemptState !== 'manual-review' &&
-          found.status === 'active' &&
-          found.waitingSince == null &&
-          (found.maxTurns == null || found.turnsUsed < found.maxTurns) &&
-          !streamingRef.current &&
-          !bootResumedGoalIdsRef.current.has(found.id)
-        ) {
-          bootResumedGoalIdsRef.current.add(found.id);
-          scheduleContinuation(found, 1500);
-        }
+        maybeAutoResumeGoal(selectedId, found);
       })
       .catch(() => {
         if (loadSeqRef.current !== seq) return;
         setGoal(null);
       });
-  }, [selectedId, syncFromRuntime, armBackgroundTimersForGoal, scheduleContinuation]);
+  }, [selectedId, syncFromRuntime, armBackgroundTimersForGoal, maybeAutoResumeGoal]);
 
   // Wake goals parked in active + waiting immediately when new session input arrives
   useEffect(() => {
@@ -390,6 +409,7 @@ export function useSessionGoal({
         objective: cleanObjective,
         limits,
       });
+      setSyncError(null);
       loadSeqRef.current += 1;
       upsertTrackedGoal(createdGoal);
       goalRef.current = createdGoal;
@@ -426,30 +446,37 @@ export function useSessionGoal({
           cancelGoalTimersForSession(sid, 'all');
           stopStreamRef.current?.(sid);
         }
-        const updated = await updateSessionGoal(latest.id, plan.patch);
-        loadSeqRef.current += 1;
-        upsertTrackedGoal(updated);
-        armBackgroundTimersForGoal(updated);
-        if (objectiveChanged) {
-          recordGoalMilestone({
-            sessionId: sid,
-            goalId: updated.id,
-            kind: 'objective_updated',
-            objective: updated.objective,
-            turnsUsed: updated.turnsUsed,
-            tokensUsed: updated.tokensUsed,
-          });
-        }
-        if (selectedIdRef.current === sid) {
-          goalRef.current = updated;
-          setGoal(updated);
-        }
-        if (plan.autoResume && updated.status === 'active') {
-          scheduleContinuation(updated, 150);
+        try {
+          const updated = await updateSessionGoal(latest.id, plan.patch);
+          setSyncError(null);
+          loadSeqRef.current += 1;
+          upsertTrackedGoal(updated);
+          armBackgroundTimersForGoal(updated);
+          if (objectiveChanged) {
+            recordGoalMilestone({
+              sessionId: sid,
+              goalId: updated.id,
+              kind: 'objective_updated',
+              objective: updated.objective,
+              turnsUsed: updated.turnsUsed,
+              tokensUsed: updated.tokensUsed,
+            });
+          }
+          if (selectedIdRef.current === sid) {
+            goalRef.current = updated;
+            setGoal(updated);
+          }
+          if (plan.autoResume && updated.status === 'active') {
+            scheduleContinuation(updated, 150);
+          }
+        } catch (err) {
+          console.warn('[goal] updateSessionGoal failed in updateGoal', err);
+          noteSyncError(err);
+          throw err;
         }
       });
     },
-    [armBackgroundTimersForGoal, scheduleContinuation],
+    [armBackgroundTimersForGoal, scheduleContinuation, noteSyncError],
   );
 
   const pauseGoal = useCallback(async () => {
@@ -463,6 +490,7 @@ export function useSessionGoal({
         waitingSince: null,
         usageResetAt: null,
       });
+      setSyncError(null);
       loadSeqRef.current += 1;
       upsertTrackedGoal(updated);
       goalRef.current = updated;
@@ -477,10 +505,11 @@ export function useSessionGoal({
           tokensUsed: updated.tokensUsed,
         });
       }
-    } catch {
-      // keep previous state on network error
+    } catch (err) {
+      console.warn('[goal] updateSessionGoal failed in pauseGoal', err);
+      noteSyncError(err);
     }
-  }, []);
+  }, [noteSyncError]);
 
   const resumeGoal = useCallback(async () => {
     const current = goalRef.current;
@@ -493,31 +522,42 @@ export function useSessionGoal({
       return;
     }
     cancelGoalTimersForSession(targetSid, 'all');
+    finishGoalDispatchAttempt(targetSid, current.id);
+    const patch = {
+      status: 'active' as const,
+      noProgressStreak: 0,
+      waitingSince: null,
+      usageResetAt: null,
+      networkFirstFailedAt: null,
+      networkOnlineAttempts: 0,
+    };
+    let updated: SessionGoalRecord;
     try {
-      const updated = await updateSessionGoal(current.id, {
-        status: 'active',
-        noProgressStreak: 0,
-        waitingSince: null,
-        usageResetAt: null,
-        networkFirstFailedAt: null,
-        networkOnlineAttempts: 0,
-      });
-      loadSeqRef.current += 1;
-      upsertTrackedGoal(updated);
-      goalRef.current = updated;
-      setGoal(updated);
-      const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
-        turnNumber: updated.turnsUsed + 1,
-        lastReason: updated.lastReason,
-      });
-      const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
-        lastReason: updated.lastReason,
-      });
-      dispatchWithLedger(targetSid, updated.id, updated.turnsUsed + 1, userPrompt, sysDirective);
-    } catch {
-      // ignore
+      updated = await updateSessionGoal(current.id, patch);
+      setSyncError(null);
+    } catch (err) {
+      console.warn('[goal] updateSessionGoal failed on explicit resume, continuing locally', err);
+      noteSyncError(err);
+      updated = {
+        ...current,
+        ...patch,
+        updatedAt: Date.now(),
+      };
     }
-  }, [openEditDialog, dispatchWithLedger]);
+    loadSeqRef.current += 1;
+    upsertTrackedGoal(updated);
+    goalRef.current = updated;
+    setGoal(updated);
+    bootResumedGoalIdsRef.current.add(updated.id);
+    const userPrompt = buildGoalUserPrompt('continue', updated.objective, {
+      turnNumber: updated.turnsUsed + 1,
+      lastReason: updated.lastReason,
+    });
+    const sysDirective = buildGoalSystemDirective('continue', updated.objective, {
+      lastReason: updated.lastReason,
+    });
+    dispatchWithLedger(targetSid, updated.id, updated.turnsUsed + 1, userPrompt, sysDirective);
+  }, [openEditDialog, dispatchWithLedger, noteSyncError]);
 
   const clearGoal = useCallback(async () => {
     const current = goalRef.current;
@@ -530,10 +570,12 @@ export function useSessionGoal({
     setHasScheduledTimer(false);
     try {
       await deleteSessionGoal(current.id);
-    } catch {
-      // keep cleared locally
+      setSyncError(null);
+    } catch (err) {
+      console.warn('[goal] deleteSessionGoal failed in clearGoal', err);
+      noteSyncError(err);
     }
-  }, []);
+  }, [noteSyncError]);
 
   const onUserStop = useCallback(() => {
     const sid = goalRef.current?.sessionId ?? selectedIdRef.current;
@@ -558,6 +600,7 @@ export function useSessionGoal({
         waitingSince: null,
         usageResetAt: null,
       });
+      setSyncError(null);
       upsertTrackedGoal(updated);
       finishGoalDispatchAttempt(sessionId, targetGoal.id);
       recordGoalMilestone({
@@ -575,10 +618,11 @@ export function useSessionGoal({
         setGoal(updated);
         setHasScheduledTimer(false);
       }
-    } catch {
-      // ignore transient error
+    } catch (err) {
+      console.warn('[goal] updateSessionGoal failed in onCompactionStorm', err);
+      noteSyncError(err);
     }
-  }, []);
+  }, [noteSyncError]);
 
   const onTurnFinished = useCallback(
     async (payload: GoalTurnFinishPayload) => {
@@ -615,8 +659,8 @@ export function useSessionGoal({
 
         try {
           const updated = await updateSessionGoal(targetGoal.id, decision.patch);
+          setSyncError(null);
           upsertTrackedGoal(updated);
-          finishGoalDispatchAttempt(sid, targetGoal.id);
           const resolvedOutcome: TurnEndOutcome =
             payload.turnEndOutcome ??
             (payload.aborted ? 'stopped' : payload.errored ? 'error' : 'completed');
@@ -656,17 +700,33 @@ export function useSessionGoal({
           if (decision.shouldContinue && updated.status === 'active') {
             scheduleContinuation(updated);
           }
-        } catch {
-          // tolerate transient persistence failure without spinning blindly
+        } catch (err) {
+          console.warn('[goal] updateSessionGoal failed in onTurnFinished', err);
+          noteSyncError(err);
+          const fallback: SessionGoalRecord = {
+            ...targetGoal,
+            ...decision.patch,
+            updatedAt: Date.now(),
+          };
+          upsertTrackedGoal(fallback);
+          if (selectedIdRef.current === sid) {
+            loadSeqRef.current += 1;
+            goalRef.current = fallback;
+            setGoal(fallback);
+          }
+        } finally {
+          finishGoalDispatchAttempt(sid, targetGoal.id);
         }
       });
     },
-    [armBackgroundTimersForGoal, scheduleContinuation],
+    [armBackgroundTimersForGoal, scheduleContinuation, noteSyncError],
   );
 
   return {
     goal,
     hasScheduledTimer,
+    syncError,
+    clearSyncError,
     dialogOpen,
     dialogMode,
     dialogInitialObjective,

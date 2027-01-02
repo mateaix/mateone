@@ -62,6 +62,20 @@ public class SessionGoalRepositoryAdapter implements SessionGoalRepository {
                 .toList();
     }
 
+    @Override
+    public boolean deleteByIdAndAccountId(String id, String accountId) {
+        return mapper.delete(new LambdaQueryWrapper<SessionGoalPO>()
+                .eq(SessionGoalPO::getId, id)
+                .eq(SessionGoalPO::getAccountId, accountId)) > 0;
+    }
+
+    @Override
+    public int deleteByAccountIdAndSessionId(String accountId, String sessionId) {
+        return mapper.delete(new LambdaQueryWrapper<SessionGoalPO>()
+                .eq(SessionGoalPO::getAccountId, accountId)
+                .eq(SessionGoalPO::getSessionId, sessionId));
+    }
+
     private static SessionGoalPO toPO(SessionGoal g) {
         SessionGoalPO po = new SessionGoalPO();
         po.setId(g.id());
@@ -72,20 +86,58 @@ public class SessionGoalRepositoryAdapter implements SessionGoalRepository {
         po.setAcceptanceCriteria(g.acceptanceCriteria());
         po.setStatus(g.status());
         po.setProgressPct(g.progressPct());
+        po.setMaxTurns(g.maxTurns());
+        po.setBudgetTokens(g.budgetTokens());
+        po.setNoProgressLimit(g.noProgressLimit());
+        po.setTurnsUsed(g.turnsUsed());
+        po.setTokensUsed(g.tokensUsed());
+        po.setNoProgressStreak(g.noProgressStreak());
+        po.setLastReason(g.lastReason());
+        po.setWaitingSince(g.waitingSince());
+        po.setUsageResetAt(g.usageResetAt());
+        po.setNetworkFirstFailedAt(g.networkFirstFailedAt());
+        po.setNetworkOnlineAttempts(g.networkOnlineAttempts());
+        po.setCheckIntervalMs(g.checkIntervalMs());
         po.setVerdictJson(g.verdictJson());
         po.setCheckpointsJson(g.checkpointsJson());
         po.setNextCheckAt(g.nextCheckAt());
+        po.setStartedAt(g.startedAt());
         po.setCreatedAt(g.createdAt());
         po.setUpdatedAt(g.updatedAt());
         return po;
     }
 
     private static SessionGoal toDomain(SessionGoalPO po) {
+        long startedAt = po.getStartedAt() != null && po.getStartedAt() > 0
+                ? po.getStartedAt()
+                : po.getCreatedAt();
         return new SessionGoal(
-                po.getId(), po.getSessionId(), po.getAccountId(), po.getTitle(),
-                po.getObjective(), po.getAcceptanceCriteria(), po.getStatus(),
-                po.getProgressPct(), po.getVerdictJson(), po.getCheckpointsJson(),
-                po.getNextCheckAt(), po.getCreatedAt(), po.getUpdatedAt()
+                po.getId(),
+                po.getSessionId(),
+                po.getAccountId(),
+                po.getTitle(),
+                po.getObjective(),
+                po.getAcceptanceCriteria(),
+                po.getStatus(),
+                po.getProgressPct(),
+                po.getMaxTurns(),
+                po.getBudgetTokens(),
+                po.getNoProgressLimit(),
+                po.getTurnsUsed(),
+                po.getTokensUsed(),
+                po.getNoProgressStreak(),
+                po.getLastReason(),
+                po.getWaitingSince(),
+                po.getUsageResetAt(),
+                po.getNetworkFirstFailedAt(),
+                po.getNetworkOnlineAttempts(),
+                po.getCheckIntervalMs(),
+                po.getVerdictJson(),
+                po.getCheckpointsJson(),
+                po.getNextCheckAt(),
+                startedAt,
+                po.getCreatedAt(),
+                po.getUpdatedAt()
         );
     }
 }

@@ -310,6 +310,31 @@ public class SchedulerApplicationService {
         return scheduleRepo.findRecentRunsByAccountId(accountId, safeLimit);
     }
 
+    public ScheduleRun abortRun(String accountId, String runId) {
+        var owner = scheduleRepo.findRunScheduleOwnerAccountId(runId);
+        if (owner.isEmpty() || !owner.get().equals(accountId)) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "error.scheduler.run_not_found", "Schedule run not found");
+        }
+        ScheduleRun existing = scheduleRepo.findRunById(runId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.scheduler.run_not_found", "Schedule run not found"));
+        String summary = (existing.outputSummary() != null && !existing.outputSummary().isBlank())
+                ? existing.outputSummary()
+                : "Aborted by user";
+        Long finishedAt = existing.finishedAt() != null
+                ? existing.finishedAt()
+                : Instant.now().toEpochMilli();
+        return scheduleRepo.saveRun(new ScheduleRun(
+                existing.id(),
+                existing.scheduleId(),
+                existing.fireSource(),
+                "aborted",
+                "aborted",
+                summary,
+                existing.startedAt(),
+                finishedAt
+        ));
+    }
+
     public void deleteRun(String accountId, String runId) {
         var owner = scheduleRepo.findRunScheduleOwnerAccountId(runId);
         if (owner.isPresent() && !owner.get().equals(accountId)) {

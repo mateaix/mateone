@@ -4860,5 +4860,9 @@
   "dropOpen.subtitle": "Compatible con Markdown, HTML, SVG, JSON, CSV, PDF, imágenes y código",
   "dropOpen.unsupportedToast": "Se omitieron archivos binarios no compatibles: {files}",
   "dropOpen.chatPreviewZone": "Soltar aquí · Abrir en vista previa",
-  "dropOpen.chatAttachZone": "Soltar en el cuadro · Adjuntar al chat"
+  "dropOpen.chatAttachZone": "Soltar en el cuadro · Adjuntar al chat",
+  "common.stopping": "Deteniendo…",
+  "stream.loadOlderBtn": "Cargar {count} mensajes anteriores ({remaining} más)",
+  "stream.loadAllOlderBtn": "Mostrar todo",
+  "stream.stoppedBeforeDispatchNotice": "Cancelado antes de enviar; tu mensaje se conservó"
 }

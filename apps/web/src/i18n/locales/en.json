@@ -4860,5 +4860,9 @@
   "dropOpen.subtitle": "Supports Markdown, HTML, SVG, JSON, CSV, PDF, images & source code",
   "dropOpen.unsupportedToast": "Skipped unsupported binary file(s): {files}",
   "dropOpen.chatPreviewZone": "Drop here · Open in Code Reader preview",
-  "dropOpen.chatAttachZone": "Drop on composer · Attach to chat"
+  "dropOpen.chatAttachZone": "Drop on composer · Attach to chat",
+  "common.stopping": "Stopping…",
+  "stream.loadOlderBtn": "Load {count} earlier messages ({remaining} more)",
+  "stream.loadAllOlderBtn": "Show all",
+  "stream.stoppedBeforeDispatchNotice": "Cancelled before dispatch; your message was preserved"
 }

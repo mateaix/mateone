@@ -5,6 +5,7 @@ import {
   ArrowUp,
   AtSign,
   Folder,
+  Loader2,
   MessageSquare,
   Paperclip,
   Pin,
@@ -47,6 +48,12 @@ import { extractClipboardFiles } from './composerImages';
 import { isLongPasteText } from './composerLongPaste';
 import { detectPastedPathOrSessionLink } from './composerPathPaste';
 import { useComposerPromptHistory } from './useComposerPromptHistory';
+import {
+  getImeGuardState,
+  isImeKeyEvent,
+  recordImeCompositionEnd,
+  recordImeCompositionStart,
+} from './imeGuard';
 import { dispatchOpenLocalFile } from '../../lib/localPathLinks';
 import { ComposerAttachmentTray, ComposerDropOverlay } from './ComposerAttachmentTray';
 import { ImageLightboxModal } from './ImageLightboxModal';
@@ -167,6 +174,7 @@ export interface WorkspaceComposerProps {
   workspaceRoot: string;
   onWorkspaceRootChange: (next: string) => void;
   streaming: boolean;
+  stopping?: boolean;
   onStopStream?: () => void;
   onQueueWhileStreaming?: () => void;
   onSteerWhileStreaming?: () => void;
@@ -237,6 +245,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     workspaceRoot,
     onWorkspaceRootChange,
     streaming,
+    stopping = false,
     onStopStream,
     onQueueWhileStreaming,
     onSteerWhileStreaming,
@@ -666,6 +675,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           ref={textareaRef}
           rows={popoverPlacement === 'below' ? 3 : 2}
           value={draft}
+          onCompositionStart={() => recordImeCompositionStart()}
+          onCompositionEnd={() => recordImeCompositionEnd()}
           onChange={(e) => {
             if (e.target.value === '\n' && performance.now() < suppressBareNewlineUntilRef.current) {
               e.target.value = '';
@@ -716,13 +727,17 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             }
           }}
           onKeyDown={(e) => {
+            const imeActive = isImeKeyEvent(e.nativeEvent, getImeGuardState());
+            if (imeActive && e.key === 'Escape') {
+              return;
+            }
             if (
               e.key === 'Tab' &&
               e.shiftKey &&
               !e.metaKey &&
               !e.ctrlKey &&
               !e.altKey &&
-              !e.nativeEvent.isComposing &&
+              !imeActive &&
               trigger.kind === 'none'
             ) {
               e.preventDefault();
@@ -730,7 +745,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               setPermHighlightSignal((n) => n + 1);
               return;
             }
-            if (trigger.kind !== 'none' && !e.nativeEvent.isComposing) {
+            if (trigger.kind !== 'none' && !imeActive) {
               const activeLen =
                 trigger.kind === 'slash' ? slashItems.length : atItems.length;
               if (e.key === 'ArrowDown' && activeLen > 0) {
@@ -760,7 +775,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               }
             }
 
-            if (trigger.kind === 'none' && !e.nativeEvent.isComposing) {
+            if (trigger.kind === 'none' && !imeActive) {
               if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                 const nav = navigateHistory(
                   e.key === 'ArrowUp' ? 'up' : 'down',
@@ -780,7 +795,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               shiftKey: e.shiftKey,
               metaKey: e.metaKey,
               ctrlKey: e.ctrlKey,
-              isComposing: e.nativeEvent.isComposing,
+              isComposing: imeActive,
               streaming,
               hasPayload: Boolean(draft.trim() || attachedChips.length > 0 || quotedText?.trim()),
               prefs: deliveryPrefs,
@@ -798,7 +813,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             } else if (
               e.key === 'Enter' &&
               !e.shiftKey &&
-              !e.nativeEvent.isComposing &&
+              !imeActive &&
               trigger.kind === 'none' &&
               deliveryPrefs.sendKeyMode === 'enter' &&
               !draft.trim() &&
@@ -1318,7 +1333,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
+                data-testid="composer-stop-btn"
+                data-stopping={stopping ? 'true' : 'false'}
+                disabled={stopping}
                 onClick={() => {
+                  if (stopping) return;
                   if (onStopStream) {
                     onStopStream();
                     return;
@@ -1328,14 +1347,25 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   }
                   abortRef.current?.abort();
                 }}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-90"
+                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity ${
+                  stopping ? 'cursor-not-allowed opacity-75' : 'cursor-pointer hover:opacity-90'
+                }`}
                 style={{
                   backgroundColor: 'var(--mo-send-bg)',
                   color: 'var(--mo-send-fg)',
                 }}
               >
-                <Square className="h-2.5 w-2.5 shrink-0 fill-current" />
-                <span>{t('common.stop')}</span>
+                {stopping ? (
+                  <>
+                    <Loader2 className="h-2.5 w-2.5 shrink-0 animate-spin" />
+                    <span>{t('common.stopping')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="h-2.5 w-2.5 shrink-0 fill-current" />
+                    <span>{t('common.stop')}</span>
+                  </>
+                )}
               </button>
             </div>
           ) : (

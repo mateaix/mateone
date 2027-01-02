@@ -77,7 +77,13 @@ import { TurnPermissionCard } from './TurnPermissionCard';
 import { useInlineSetupCards } from './useInlineSetupCards';
 import { InlineSquadCard } from './InlineSquadCard';
 import { useInlineSquad } from './useInlineSquad';
-import { markSessionInterrupted, useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
+import {
+  clearSessionInterrupted,
+  markSessionInterrupted,
+  useStreamBuffer,
+  type SessionStreamHandle,
+} from './useStreamBuffer';
+import { resolvePreDispatchStopRecovery } from './preDispatchStopRecovery';
 import { migrateSessionQueueBucket, planQueuedTurnEdit, useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { resolveLiveWorkspaceRoot, useWorkspaceInspector } from './useWorkspaceInspector';
@@ -385,6 +391,7 @@ export function WorkspaceIdeView({
 
   const {
     streaming,
+    stopping,
     streamingCompanionName,
     optimisticUserText,
     streamBuffer,
@@ -403,6 +410,12 @@ export function WorkspaceIdeView({
   const arenaHandleRef = useRef<SessionStreamHandle | null>(null); const externalCliSessionRef = useRef<Record<string, string>>({});
   const lastTurnChipsRef = useRef<AttachedContextChip[]>([]); const skipNextDetailLoadRef = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId); selectedIdRef.current = selectedId;
+  const composerSnapshotRef = useRef<{
+    draft: string;
+    attachedChips: AttachedContextChip[];
+    quotedText: string | null;
+  }>({ draft, attachedChips, quotedText });
+  composerSnapshotRef.current = { draft, attachedChips, quotedText };
   const onSessionChangeRef = useRef(onSessionChange); onSessionChangeRef.current = onSessionChange;
   const setSessionErrorRef = useRef(setSessionError); setSessionErrorRef.current = setSessionError;
   const lastWsSyncedSidRef = useRef<string | null>(null);
@@ -414,6 +427,7 @@ export function WorkspaceIdeView({
   const triggerActiveRef = useRef(false);
   useWorkspaceShortcuts({
     streaming,
+    stopping,
     inspectorOpen,
     triggerActiveRef,
     onToggleInspector: () => setInspectorOpen((v) => !v),
@@ -1217,8 +1231,35 @@ export function WorkspaceIdeView({
     let turnFailed = false;
     let turnErrorMsg: string | undefined;
     let turnSawToolUse = false;
+    let userTurnPersisted = skipUserPersistence;
     let latestTurnDetail: SessionDetailView | null = null;
     let didAutoFailover = false;
+    const recoverUnsentPayloadIfNeeded = () => {
+      const recovery = resolvePreDispatchStopRecovery({
+        skipUserPersistence: userTurnPersisted,
+        cancelledText: rawInput,
+        cancelledChips: activeChips,
+        cancelledQuote: activeQuote ?? null,
+        currentDraft: composerSnapshotRef.current.draft,
+        currentChipsCount: composerSnapshotRef.current.attachedChips.length,
+        currentQuote: composerSnapshotRef.current.quotedText,
+      });
+      if (recovery.action === 'restore_draft') {
+        setDraft(recovery.text);
+        writeDraftStorage(activeTargetSessionId ?? selectedIdRef.current, recovery.text);
+        setAttachedChips(recovery.chips);
+        setQuotedText(recovery.quotedText);
+      } else if (recovery.action === 'pause_queue') {
+        turnQueue.setQueueHeld(true);
+        turnQueue.enqueueTurn(recovery.entry);
+      }
+    };
+    const abortBeforeDispatch = () => {
+      clearSessionInterrupted(handle.getKey());
+      clearSessionInterrupted(activeTargetSessionId);
+      recoverUnsentPayloadIfNeeded();
+      handle.setError(t('stream.stoppedBeforeDispatchNotice'));
+    };
     const applyTurnDetail = (d: SessionDetailView, opts?: { syncWorkspace?: boolean }) => {
       if (d.session.session.id === activeTargetSessionId) {
         latestTurnDetail = d;
@@ -1357,6 +1398,11 @@ export function WorkspaceIdeView({
       }
       let targetSessionId = effectiveSelectedId;
 
+      if (handle.abortController.signal.aborted) {
+        abortBeforeDispatch();
+        return false;
+      }
+
       if (!targetSessionId) {
         const created = await apiRequest<SessionView>('/api/v1/sessions', {
           method: 'POST',
@@ -1451,10 +1497,18 @@ export function WorkspaceIdeView({
         });
         setResumableBannerTick((n) => n + 1);
       }
+      if (handle.abortController.signal.aborted) {
+        abortBeforeDispatch();
+        return false;
+      }
+
       let effectiveSkipUserPersistence = skipUserPersistence;
       if (!skipUserPersistence && targetSessionId) {
         const savedUpfront = await persistUserTurnUpfront({ targetSessionId, harnessKind: overrides.cliHarnessKind ?? activeHarness, composedPrompt, setDetail, setOptimisticUserText: () => handle.clearOptimisticUserText(), onSessionsMutated });
-        if (savedUpfront) effectiveSkipUserPersistence = true;
+        if (savedUpfront) {
+          effectiveSkipUserPersistence = true;
+          userTurnPersisted = true;
+        }
       }
       const guardActiveView = <T,>(fn: (ev: T) => void) => (ev: T) => { if (selectedIdRef.current === targetSessionId) fn(ev); };
 
@@ -1618,7 +1672,9 @@ export function WorkspaceIdeView({
         return handleSendStream(rawUserText, activeChips, { skipUserPersistence: true, priorMessagesOverride: resolvedPriorMessages, quoteOverride: activeQuote, selectionOverride: nextRoute.value, failoverAttempted: true, sessionIdOverride: activeTargetSessionId, goalOrigin: options?.goalOrigin, goalDirectiveSystemPrompt: options?.goalDirectiveSystemPrompt });
       }
       if ((e as Error).name !== 'AbortError') {
-        if (!activeTargetSessionId && !promptOverride) { setDraft(rawInput); setAttachedChips(activeChips); setQuotedText(activeQuote); }
+        if (!userTurnPersisted) {
+          recoverUnsentPayloadIfNeeded();
+        }
         turnFailed = true;
         turnErrorMsg = e instanceof Error ? e.message : 'Streaming failed';
         handle.setError(turnErrorMsg);
@@ -1854,6 +1910,11 @@ export function WorkspaceIdeView({
     sessionId: selectedId,
     streaming,
     onAbortActiveStream: () => {
+      if (selectedId) {
+        turnStopRegistryRef.current.noteStop(selectedId, 'steer');
+        clearInFlightTurn(selectedId);
+        setResumableBannerTick((n) => n + 1);
+      }
       stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid));
       arenaAbortRef.current?.abort();
     },
@@ -2031,6 +2092,7 @@ export function WorkspaceIdeView({
       workspaceRoot={workspaceRoot}
       onWorkspaceRootChange={setWorkspaceRoot}
       streaming={streaming}
+      stopping={stopping}
       onStopStream={() => {
         if (selectedId) {
           turnStopRegistryRef.current.noteStop(selectedId, 'stop_button');

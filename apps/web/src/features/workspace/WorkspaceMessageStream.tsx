@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bookmark, Check, ChevronDown, ChevronRight, Eraser, FileCode2, FileText, Minimize2, Pencil, RefreshCw, RotateCcw, Shuffle, X } from 'lucide-react';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTheme } from '../../theme';
@@ -53,6 +53,14 @@ import { CollapsibleUserMessage } from './CollapsibleUserMessage';
 import { InlineUserMessageEditor } from './InlineUserMessageEditor';
 import { InterruptedTurnBanner } from './InterruptedTurnBanner';
 import { clearSessionInterrupted } from './useStreamBuffer';
+import { getImeGuardState, isImeKeyEvent } from './imeGuard';
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  MESSAGE_WINDOW_LOAD_STEP,
+  computeMessageWindow,
+  computeNextLoadBatch,
+  expandWindowForMessageIndex,
+} from './messageStreamWindow';
 import { UserMessageImageStrip } from './UserMessageImageStrip';
 import { PinnedPlanTodoBar } from './PinnedPlanTodoBar';
 import { deriveLatestSessionPlan } from './planTodoProjection';
@@ -262,6 +270,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const [inlineEditBusy, setInlineEditBusy] = useState(false);
   const [hasNewWhileScrolledUp, setHasNewWhileScrolledUp] = useState(false);
   const [prevUserAbove, setPrevUserAbove] = useState<{ id: string; snippet: string } | null>(null);
+  const [visibleMsgCount, setVisibleMsgCount] = useState(DEFAULT_MESSAGE_WINDOW_SIZE);
+  const [pendingJumpMsgId, setPendingJumpMsgId] = useState<string | null>(null);
+  const prevScrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+  const prevMsgCountRef = useRef<number>(persistedMessages.length);
   const jumpSuppressUntilRef = useRef(0);
 
   useEffect(() => {
@@ -293,7 +305,54 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     setSelectMode(false);
     setSelectedShareIds([]);
     setDismissedAskMsgId(null);
+    setVisibleMsgCount(DEFAULT_MESSAGE_WINDOW_SIZE);
+    setPendingJumpMsgId(null);
+    prevScrollAnchorRef.current = null;
+    prevMsgCountRef.current = persistedMessages.length;
   }, [selectedId]);
+
+  useEffect(() => {
+    const prevCount = prevMsgCountRef.current;
+    const nextCount = persistedMessages.length;
+    prevMsgCountRef.current = nextCount;
+    if (nextCount > prevCount) {
+      const delta = nextCount - prevCount;
+      setVisibleMsgCount((cur) => (cur > DEFAULT_MESSAGE_WINDOW_SIZE ? cur + delta : cur));
+    }
+  }, [persistedMessages.length]);
+
+  const msgWindow = useMemo(
+    () => computeMessageWindow(persistedMessages.length, visibleMsgCount),
+    [persistedMessages.length, visibleMsgCount],
+  );
+  const visibleMessages = useMemo(
+    () => persistedMessages.slice(msgWindow.startIndex),
+    [persistedMessages, msgWindow.startIndex],
+  );
+
+  const loadOlderMessages = (loadAll = false) => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      prevScrollAnchorRef.current = {
+        scrollHeight: el.scrollHeight,
+        scrollTop: el.scrollTop,
+      };
+    }
+    setVisibleMsgCount((cur) =>
+      loadAll ? Math.max(cur, persistedMessages.length) : cur + MESSAGE_WINDOW_LOAD_STEP,
+    );
+  };
+
+  useLayoutEffect(() => {
+    const anchor = prevScrollAnchorRef.current;
+    const el = scrollContainerRef.current;
+    if (!anchor || !el) return;
+    const delta = el.scrollHeight - anchor.scrollHeight;
+    if (delta > 0) {
+      el.scrollTop = anchor.scrollTop + delta;
+    }
+    prevScrollAnchorRef.current = null;
+  }, [msgWindow.startIndex, scrollContainerRef]);
 
   useEffect(() => {
     const onToggle = () => {
@@ -303,7 +362,12 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       });
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && selectMode && !document.querySelector('[role="dialog"]')) {
+      if (
+        e.key === 'Escape' &&
+        selectMode &&
+        !isImeKeyEvent(e, getImeGuardState()) &&
+        !document.querySelector('[role="dialog"]')
+      ) {
         e.preventDefault();
         setSelectMode(false);
         setSelectedShareIds([]);
@@ -415,7 +479,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     };
   }, [persistedMessages, selectedId]);
 
-  const jumpToMessage = (messageId: string) => {
+  const scrollAndHighlightMessage = (messageId: string) => {
     const el = scrollContainerRef.current?.querySelector<HTMLElement>(
       `[data-msg-id="${messageId.replace(/"/g, '\\"')}"]`,
     );
@@ -426,6 +490,28 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       setHighlightedMsgId((cur) => (cur === messageId ? null : cur));
     }, 1800);
   };
+
+  const jumpToMessage = (messageId: string) => {
+    const targetIdx = persistedMessages.findIndex((pm) => pm.id === messageId);
+    if (targetIdx >= 0 && targetIdx < msgWindow.startIndex) {
+      setVisibleMsgCount((cur) =>
+        expandWindowForMessageIndex(persistedMessages.length, cur, targetIdx),
+      );
+      setPendingJumpMsgId(messageId);
+      return;
+    }
+    scrollAndHighlightMessage(messageId);
+  };
+
+  useEffect(() => {
+    if (!pendingJumpMsgId) return;
+    const el = scrollContainerRef.current?.querySelector<HTMLElement>(
+      `[data-msg-id="${pendingJumpMsgId.replace(/"/g, '\\"')}"]`,
+    );
+    if (!el) return;
+    scrollAndHighlightMessage(pendingJumpMsgId);
+    setPendingJumpMsgId(null);
+  }, [pendingJumpMsgId, msgWindow.startIndex]);
 
   useEffect(() => {
     if (!selectedId || persistedMessages.length === 0 || typeof window === 'undefined') return;
@@ -772,9 +858,50 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
             </div>
           )}
           <div className="mo-chat-text-scale space-y-6 pb-10">
+            {msgWindow.hiddenCount > 0 && (
+              <div
+                data-testid="load-older-messages-bar"
+                className="flex flex-wrap items-center justify-center gap-2 py-1"
+              >
+                <button
+                  type="button"
+                  data-testid="load-older-messages-btn"
+                  onClick={() => loadOlderMessages(false)}
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <span>
+                    {t('stream.loadOlderBtn', {
+                      count: computeNextLoadBatch(msgWindow.hiddenCount),
+                      remaining: msgWindow.hiddenCount,
+                    })}
+                  </span>
+                </button>
+                {msgWindow.hiddenCount > MESSAGE_WINDOW_LOAD_STEP && (
+                  <button
+                    type="button"
+                    data-testid="load-all-messages-btn"
+                    onClick={() => loadOlderMessages(true)}
+                    className="mo-hover inline-flex cursor-pointer items-center rounded-full border px-2.5 py-1 text-xs transition-colors"
+                    style={{
+                      backgroundColor: 'transparent',
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-muted)',
+                    }}
+                  >
+                    <span>{t('stream.loadAllOlderBtn')}</span>
+                  </button>
+                )}
+              </div>
+            )}
             {(() => {
               const lastAssistantId = [...persistedMessages].reverse().find((pm) => pm.role === 'assistant')?.id ?? null;
-              return persistedMessages.map((m, msgIdx) => {
+              return visibleMessages.map((m, localIdx) => {
+              const msgIdx = msgWindow.startIndex + localIdx;
               if (m.role === 'user') {
                 const parsedUser = parseUserDisplayParts(m.contentText ?? '');
                 const isEditingThis = editingMsgId === m.id && Boolean(onCommitInlineEdit);
@@ -1522,11 +1649,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       <MessageNavRail
         messages={persistedMessages}
         onJumpToMessage={(msgId) => {
-          const targetEl = scrollContainerRef.current?.querySelector(`[data-msg-id="${msgId}"]`);
-          if (targetEl instanceof HTMLElement) {
-            userPinnedBottomRef.current = false;
-            targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
+          userPinnedBottomRef.current = false;
+          jumpToMessage(msgId);
         }}
       />
       </div>

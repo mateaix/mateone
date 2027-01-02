@@ -4860,5 +4860,9 @@
   "dropOpen.subtitle": "支持文档、网页、数据表格、图片、PDF 与各类源码",
   "dropOpen.unsupportedToast": "已跳过暂不支持预览的二进制文件：{files}",
   "dropOpen.chatPreviewZone": "拖到此处 · 代码阅读预览打开",
-  "dropOpen.chatAttachZone": "拖到输入框 · 作为对话附件"
+  "dropOpen.chatAttachZone": "拖到输入框 · 作为对话附件",
+  "common.stopping": "正在停止…",
+  "stream.loadOlderBtn": "加载更早 {count} 条消息（还有 {remaining} 条）",
+  "stream.loadAllOlderBtn": "展开全部",
+  "stream.stoppedBeforeDispatchNotice": "已在发送前取消，内容已保留"
 }

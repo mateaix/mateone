@@ -4860,5 +4860,9 @@
   "dropOpen.subtitle": "Markdown・HTML・SVG・JSON・CSV・PDF・画像・ソースコードに対応",
   "dropOpen.unsupportedToast": "未対応のバイナリファイルをスキップしました：{files}",
   "dropOpen.chatPreviewZone": "ここにドロップ · コードリーダーでプレビュー",
-  "dropOpen.chatAttachZone": "入力欄にドロップ · チャットに添付"
+  "dropOpen.chatAttachZone": "入力欄にドロップ · チャットに添付",
+  "common.stopping": "停止中…",
+  "stream.loadOlderBtn": "さらに古い {count} 件を読み込む（残り {remaining} 件）",
+  "stream.loadAllOlderBtn": "すべて表示",
+  "stream.stoppedBeforeDispatchNotice": "送信前にキャンセルされました。入力内容は保持されています"
 }

@@ -1,4 +1,10 @@
 import { useEffect, type RefObject } from 'react';
+import {
+  getImeGuardState,
+  isImeKeyEvent,
+  recordImeCompositionEnd,
+  recordImeCompositionStart,
+} from './imeGuard';
 
 export type WorkspaceShortcutAction = 'toggle-inspector' | 'close-inspector' | 'stop-stream' | null;
 
@@ -10,9 +16,13 @@ export function resolveWorkspaceShortcutAction(
     altKey?: boolean;
     shiftKey?: boolean;
     isComposing?: boolean;
+    keyCode?: number;
+    which?: number;
+    recentlyEndedComposition?: boolean;
   },
   ctx: {
     streaming: boolean;
+    stopping?: boolean;
     inspectorOpen: boolean;
     triggerActive: boolean;
     hasOpenDialog: boolean;
@@ -35,8 +45,10 @@ export function resolveWorkspaceShortcutAction(
   if (
     e.key === 'Escape' &&
     ctx.streaming &&
+    !ctx.stopping &&
     !ctx.triggerActive &&
-    !e.isComposing &&
+    !e.recentlyEndedComposition &&
+    !isImeKeyEvent(e) &&
     !ctx.hasOpenDialog
   ) {
     return 'stop-stream';
@@ -46,6 +58,7 @@ export function resolveWorkspaceShortcutAction(
 
 export function useWorkspaceShortcuts(params: {
   streaming: boolean;
+  stopping?: boolean;
   inspectorOpen?: boolean;
   triggerActiveRef?: RefObject<boolean>;
   onToggleInspector: () => void;
@@ -54,6 +67,7 @@ export function useWorkspaceShortcuts(params: {
 }) {
   const {
     streaming,
+    stopping = false,
     inspectorOpen = false,
     triggerActiveRef,
     onToggleInspector,
@@ -62,13 +76,30 @@ export function useWorkspaceShortcuts(params: {
   } = params;
 
   useEffect(() => {
+    const onCompositionStart = () => recordImeCompositionStart();
+    const onCompositionEnd = () => recordImeCompositionEnd();
     const onKeyDown = (e: KeyboardEvent) => {
-      const action = resolveWorkspaceShortcutAction(e, {
-        streaming,
-        inspectorOpen,
-        triggerActive: Boolean(triggerActiveRef?.current),
-        hasOpenDialog: Boolean(document.querySelector('[role="dialog"]')),
-      });
+      const imeState = getImeGuardState();
+      const action = resolveWorkspaceShortcutAction(
+        {
+          key: e.key,
+          metaKey: e.metaKey,
+          ctrlKey: e.ctrlKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+          isComposing: e.isComposing,
+          keyCode: e.keyCode,
+          which: e.which,
+          recentlyEndedComposition: isImeKeyEvent(e, imeState),
+        },
+        {
+          streaming,
+          stopping,
+          inspectorOpen,
+          triggerActive: Boolean(triggerActiveRef?.current),
+          hasOpenDialog: Boolean(document.querySelector('[role="dialog"]')),
+        },
+      );
       if (action === 'toggle-inspector') {
         e.preventDefault();
         onToggleInspector();
@@ -80,7 +111,13 @@ export function useWorkspaceShortcuts(params: {
         onStopStream();
       }
     };
+    window.addEventListener('compositionstart', onCompositionStart, true);
+    window.addEventListener('compositionend', onCompositionEnd, true);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [streaming, inspectorOpen, triggerActiveRef, onToggleInspector, onCloseInspector, onStopStream]);
+    return () => {
+      window.removeEventListener('compositionstart', onCompositionStart, true);
+      window.removeEventListener('compositionend', onCompositionEnd, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [streaming, stopping, inspectorOpen, triggerActiveRef, onToggleInspector, onCloseInspector, onStopStream]);
 }

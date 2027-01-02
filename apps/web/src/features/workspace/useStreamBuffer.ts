@@ -43,7 +43,7 @@ export function clearSessionInterrupted(sessionId: string | null): void {
 function syncGlobalStreamingIds(slots: Map<string, SessionStreamSlot>): void {
   const nextIds = new Set<string>();
   for (const [key, slot] of slots.entries()) {
-    if (slot.streaming) {
+    if (slot.streaming && !slot.stopping) {
       nextIds.add(key);
     }
   }
@@ -80,6 +80,7 @@ export function clearActiveStreamingSession(sessionId: string | null): void {
 interface SessionStreamSlot {
   key: string;
   streaming: boolean;
+  stopping: boolean;
   streamingCompanionName: string | null;
   optimisticUserText: string | null;
   streamBuffer: string;
@@ -92,6 +93,7 @@ interface SessionStreamSlot {
   pendingThinking: string;
   pendingToolOutputs: Map<string, string>;
   rafId: number | null;
+  stopFallbackTimerId: number | null;
   error: string | null;
   abortController: AbortController;
   activeCliTurnIdRef: { current: string | null };
@@ -100,6 +102,7 @@ interface SessionStreamSlot {
 
 export interface SessionStreamView {
   streaming: boolean;
+  stopping: boolean;
   streamingCompanionName: string | null;
   optimisticUserText: string | null;
   streamBuffer: string;
@@ -130,6 +133,7 @@ export function appendThinkingChunk(existing: string, incoming: string): string 
 
 const EMPTY_STREAM_VIEW: SessionStreamView = {
   streaming: false,
+  stopping: false,
   streamingCompanionName: null,
   optimisticUserText: null,
   streamBuffer: '',
@@ -144,6 +148,7 @@ const EMPTY_STREAM_VIEW: SessionStreamView = {
 function snapshotSlot(slot: SessionStreamSlot): SessionStreamView {
   return {
     streaming: slot.streaming,
+    stopping: slot.stopping,
     streamingCompanionName: slot.streamingCompanionName,
     optimisticUserText: slot.optimisticUserText,
     streamBuffer: slot.streamBuffer,
@@ -248,6 +253,9 @@ export function useStreamBuffer(viewSessionId: string | null) {
       if (prev?.rafId != null) {
         window.cancelAnimationFrame(prev.rafId);
       }
+      if (prev?.stopFallbackTimerId != null) {
+        window.clearTimeout(prev.stopFallbackTimerId);
+      }
       clearSessionInterrupted(initialKey);
 
       const abortController = new AbortController();
@@ -257,6 +265,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
       const slot: SessionStreamSlot = {
         key: initialKey,
         streaming: true,
+        stopping: false,
         streamingCompanionName: companionName,
         optimisticUserText: userText,
         streamBuffer: '',
@@ -269,6 +278,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
         pendingThinking: '',
         pendingToolOutputs: new Map(),
         rafId: null,
+        stopFallbackTimerId: null,
         error: null,
         abortController,
         activeCliTurnIdRef,
@@ -397,10 +407,15 @@ export function useStreamBuffer(viewSessionId: string | null) {
             window.cancelAnimationFrame(slot.rafId);
             slot.rafId = null;
           }
+          if (slot.stopFallbackTimerId != null) {
+            window.clearTimeout(slot.stopFallbackTimerId);
+            slot.stopFallbackTimerId = null;
+          }
           slot.pendingDelta = '';
           slot.pendingThinking = '';
           slot.pendingToolOutputs.clear();
           slot.streaming = false;
+          slot.stopping = false;
           slot.streamStatus = null;
           slot.optimisticUserText = null;
           slot.streamBuffer = '';
@@ -430,7 +445,9 @@ export function useStreamBuffer(viewSessionId: string | null) {
       const lookupKey = targetSessionId ?? pendingNewKeyRef.current;
       if (!lookupKey) return;
       const slot = slotsRef.current.get(lookupKey);
-      if (!slot || !slot.streaming) return;
+      if (!slot || !slot.streaming || slot.stopping) return;
+      slot.stopping = true;
+      slot.streamStatus = null;
       if (slot.activeCliTurnIdRef.current) {
         cancelCli?.(slot.activeCliTurnIdRef.current);
       }
@@ -443,8 +460,20 @@ export function useStreamBuffer(viewSessionId: string | null) {
         window.cancelAnimationFrame(slot.rafId);
         slot.rafId = null;
       }
-      slot.streaming = false;
-      slot.streamStatus = null;
+      slot.pendingDelta = '';
+      slot.pendingThinking = '';
+      slot.pendingToolOutputs.clear();
+      if (slot.stopFallbackTimerId != null) {
+        window.clearTimeout(slot.stopFallbackTimerId);
+      }
+      slot.stopFallbackTimerId = window.setTimeout(() => {
+        if (slotsRef.current.get(slot.key) === slot && slot.stopping) {
+          slot.streaming = false;
+          slot.stopping = false;
+          slot.stopFallbackTimerId = null;
+          publishSnapshots();
+        }
+      }, 4000);
       publishSnapshots();
     },
     [publishSnapshots],
@@ -464,6 +493,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
         slotsRef.current.set(lookupKey, {
           key: lookupKey,
           streaming: false,
+          stopping: false,
           streamingCompanionName: null,
           optimisticUserText: null,
           streamBuffer: '',
@@ -476,6 +506,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           pendingThinking: '',
           pendingToolOutputs: new Map(),
           rafId: null,
+          stopFallbackTimerId: null,
           error: err,
           abortController: new AbortController(),
           activeCliTurnIdRef: { current: null },
@@ -509,6 +540,9 @@ export function useStreamBuffer(viewSessionId: string | null) {
         if (slot.rafId != null) {
           window.cancelAnimationFrame(slot.rafId);
         }
+        if (slot.stopFallbackTimerId != null) {
+          window.clearTimeout(slot.stopFallbackTimerId);
+        }
       }
       if (activeStreamingSet.size > 0) {
         activeStreamingSet.clear();
@@ -528,6 +562,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
 
   return {
     streaming: activeView.streaming,
+    stopping: activeView.stopping,
     streamingCompanionName: activeView.streamingCompanionName,
     optimisticUserText: activeView.optimisticUserText,
     streamBuffer: activeView.streamBuffer,

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Bookmark, Check, ChevronDown, ChevronRight, Eraser, FileCode2, FileText, Minimize2, Pencil, RefreshCw, RotateCcw, Shuffle, X } from 'lucide-react';
+import { Bookmark, Check, ChevronDown, ChevronRight, Eraser, FileCode2, FileText, Loader2, Minimize2, Pencil, RefreshCw, RotateCcw, Shuffle, X } from 'lucide-react';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTheme } from '../../theme';
 import { useI18n, type I18nParams } from '../../i18n';
@@ -19,10 +19,12 @@ import {
   toggleMessageBookmark,
 } from './messageBookmarkStore';
 import {
+  CONTEXT_COMPACTING_EVENT,
   CONTEXT_COMPACTION_UPDATED_EVENT,
   TRIGGER_CONTEXT_COMPACT_EVENT,
   buildCompactedContextDigest,
   clearSessionCompaction,
+  computeCompactionSavings,
   estimateSessionContextUsage,
   getSessionCompaction,
   saveSessionCompaction,
@@ -245,6 +247,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const [resetTick, setResetTick] = useState(0);
   const [bookmarkTick, setBookmarkTick] = useState(0);
   const [compactionTick, setCompactionTick] = useState(0);
+  const [compacting, setCompacting] = useState(false);
+  const compactingRef = useRef(false);
+  const compactTimerRef = useRef<number | null>(null);
   const [compactionExpanded, setCompactionExpanded] = useState(false);
   const [bookmarksExpanded, setBookmarksExpanded] = useState(true);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
@@ -423,26 +428,50 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       }
     };
     const onCompactEvent = (ev: Event) => {
-      if (!selectedId || persistedMessages.length === 0) return;
+      if (!selectedId || persistedMessages.length === 0 || compactingRef.current) return;
       const focusInstruction = (ev as CustomEvent<{ focusInstruction?: string }>).detail
         ?.focusInstruction;
-      const lastModelHint = [...persistedMessages]
-        .reverse()
-        .find((m) => m.role === 'assistant' && m.senderName)?.senderName;
-      const limit = resolveContextLimit(modelSelection ?? lastModelHint);
-      const usage = estimateSessionContextUsage(persistedMessages, limit);
-      const lastId = persistedMessages[persistedMessages.length - 1]?.id ?? null;
-      const digest = buildCompactedContextDigest(persistedMessages, focusInstruction, t);
-      saveSessionCompaction(selectedId, {
-        sessionId: selectedId,
-        afterMessageId: lastId,
-        messageCount: persistedMessages.length,
-        estimatedTokensBefore: usage.estimatedTokens,
-        focusInstruction: focusInstruction?.trim() || null,
-        digest,
-        compactedAtMs: Date.now(),
-      });
-      setCompactionExpanded(true);
+      const targetSid = selectedId;
+      const messagesSnapshot = persistedMessages;
+      const modelHint = modelSelection;
+      compactingRef.current = true;
+      setCompacting(true);
+      window.dispatchEvent(
+        new CustomEvent(CONTEXT_COMPACTING_EVENT, { detail: { compacting: true } }),
+      );
+      if (compactTimerRef.current !== null) {
+        window.clearTimeout(compactTimerRef.current);
+      }
+      compactTimerRef.current = window.setTimeout(() => {
+        compactTimerRef.current = null;
+        try {
+          const lastModelHint = [...messagesSnapshot]
+            .reverse()
+            .find((m) => m.role === 'assistant' && m.senderName)?.senderName;
+          const limit = resolveContextLimit(modelHint ?? lastModelHint);
+          const usage = estimateSessionContextUsage(messagesSnapshot, limit);
+          const lastId = messagesSnapshot[messagesSnapshot.length - 1]?.id ?? null;
+          const digest = buildCompactedContextDigest(messagesSnapshot, focusInstruction, t);
+          const savings = computeCompactionSavings(usage.estimatedTokens, digest);
+          saveSessionCompaction(targetSid, {
+            sessionId: targetSid,
+            afterMessageId: lastId,
+            messageCount: messagesSnapshot.length,
+            estimatedTokensBefore: usage.estimatedTokens,
+            estimatedTokensAfter: savings.estimatedTokensAfter,
+            focusInstruction: focusInstruction?.trim() || null,
+            digest,
+            compactedAtMs: Date.now(),
+          });
+          setCompactionExpanded(true);
+        } finally {
+          compactingRef.current = false;
+          setCompacting(false);
+          window.dispatchEvent(
+            new CustomEvent(CONTEXT_COMPACTING_EVENT, { detail: { compacting: false } }),
+          );
+        }
+      }, 160);
     };
     window.addEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
     window.addEventListener(MESSAGE_BOOKMARKS_UPDATED_EVENT, bumpBookmarks);
@@ -466,7 +495,23 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       window.removeEventListener('mateone:chat-quick-send', onQuickSend);
       window.removeEventListener('storage', bump);
     };
-  }, [selectedId, persistedMessages, streaming, onQuickSendPrompt, onEditMessage, t]);
+  }, [selectedId, persistedMessages, streaming, modelSelection, onQuickSendPrompt, onEditMessage, t]);
+
+  useEffect(() => {
+    return () => {
+      if (compactTimerRef.current !== null) {
+        window.clearTimeout(compactTimerRef.current);
+        compactTimerRef.current = null;
+      }
+      if (compactingRef.current) {
+        compactingRef.current = false;
+        setCompacting(false);
+        window.dispatchEvent(
+          new CustomEvent(CONTEXT_COMPACTING_EVENT, { detail: { compacting: false } }),
+        );
+      }
+    };
+  }, [selectedId]);
 
   useEffect(() => {
     const lastModelHint = [...persistedMessages]
@@ -545,6 +590,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
 
   const renderCompactionCard = () => {
     if (!compaction || !selectedId) return null;
+    const savings = computeCompactionSavings(
+      compaction.estimatedTokensBefore,
+      compaction.digest,
+      compaction.estimatedTokensAfter,
+    );
     return (
       <div
         data-testid="context-compaction-card"
@@ -558,7 +608,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           <button
             type="button"
             onClick={() => setCompactionExpanded((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1.5 font-medium"
+            className="inline-flex cursor-pointer flex-wrap items-center gap-1.5 font-medium"
             style={{ color: 'var(--mo-fg-primary)' }}
           >
             {compactionExpanded ? (
@@ -573,6 +623,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 tokens: formatCompactTokens(compaction.estimatedTokensBefore),
               })}
             </span>
+            {savings.savedTokens > 0 && (
+              <span
+                data-testid="context-compaction-savings"
+                className="rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
+              >
+                {t('contextRing.savedBadge', {
+                  saved: formatCompactTokens(savings.savedTokens),
+                  percent: savings.savedPercent,
+                })}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1637,6 +1698,20 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 <Pencil className="h-3 w-3" />
                 <span>{t('stream.editBtn')}</span>
               </button>
+            </div>
+          )}
+          {compacting && (
+            <div
+              data-testid="context-compacting-banner"
+              className="my-3 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs"
+              style={{
+                backgroundColor: 'var(--mo-bg-surface)',
+                borderColor: 'var(--mo-composer-border-focus)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" style={{ color: 'var(--mo-accent-primary)' }} />
+              <span>{t('contextRing.compactingBanner')}</span>
             </div>
           )}
           <div ref={bottomRef} />

@@ -28,6 +28,7 @@ import { installDesktopOpenFilesListener } from './lib/desktopOpenFiles';
 import { OPEN_GIT_STUDIO_EVENT, type OpenGitStudioDetail } from './features/git-studio/gitStudioApi';
 import { AuthView, buildLocalOfflineProfile } from './components/AuthView';
 import { getConnectionConfig, saveConnectionConfig } from './lib/connection';
+import { confirmNavigationIfDirty } from './lib/unsavedChangesGuard';
 import { AppShell } from './components/AppShell';
 import type { WorkbenchChromeProps } from './components/ui';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
@@ -307,6 +308,9 @@ function WorkspaceRoot() {
   }, []);
 
   const navigateSection = useCallback((next: NavSection, sessionId?: string | null, queryStr?: string) => {
+    if (next !== section && !confirmNavigationIfDirty()) {
+      return;
+    }
     setSection(next);
     if (!isSettingsSection(next)) {
       setLastMainSection(next);
@@ -332,7 +336,7 @@ function WorkspaceRoot() {
         window.dispatchEvent(new Event('mateone:bots-route'));
       }
     }
-  }, [activeSessionId]);
+  }, [activeSessionId, section]);
 
   const sendWorkbenchPromptToChat = useCallback(
     (prompt: string, explicitSessionId?: string | null) => {

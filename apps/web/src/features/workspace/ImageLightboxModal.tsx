@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Loader2,
   Pen,
   RotateCcw,
   X,
@@ -21,10 +22,19 @@ import {
   type AnnotationTool,
 } from './imageAnnotation';
 import { AnnotationToolbar, ImageAnnotationCanvas } from './ImageAnnotationCanvas';
+import {
+  clearDraftForImage,
+  countAnnotatedImages,
+  getDraftForImage,
+  getImageDraftKey,
+  saveDraftForImage,
+  type ImageAnnotationDraft,
+} from './lightboxGalleryStore';
 
 export interface LightboxImageItem {
   src: string;
   alt: string;
+  thumbnailSrc?: string;
 }
 
 export interface ImageLightboxModalProps {
@@ -67,19 +77,32 @@ export function ImageLightboxModal({
   const [annotating, setAnnotating] = useState(false);
   const [tool, setTool] = useState<AnnotationTool>('rect');
   const [color, setColor] = useState<string>(ANNOTATION_COLORS[0]);
-  const [strokes, setStrokes] = useState<AnnotationStroke[]>([]);
-  const [redoStack, setRedoStack] = useState<AnnotationStroke[]>([]);
+  const [draftsByImage, setDraftsByImage] = useState<Record<string, ImageAnnotationDraft>>({});
+  const [loadedKeys, setLoadedKeys] = useState<Record<string, boolean>>({});
   const [activeStroke, setActiveStroke] = useState<AnnotationStroke | null>(null);
   const activeStrokeRef = useRef<AnnotationStroke | null>(null);
   const [burning, setBurning] = useState(false);
 
-  const clearAnnotationState = useCallback(() => {
-    setStrokes([]);
-    setRedoStack([]);
+  const currentItem =
+    resolvedImages.length > 0
+      ? resolvedImages[Math.min(index, resolvedImages.length - 1)]
+      : null;
+  const currentKey = getImageDraftKey(currentItem, index);
+  const currentDraft = getDraftForImage(draftsByImage, currentKey);
+  const strokes = currentDraft.strokes;
+  const redoStack = currentDraft.redoStack;
+  const annotatedCount = countAnnotatedImages(draftsByImage);
+
+  const clearTransientStrokeState = useCallback(() => {
     activeStrokeRef.current = null;
     setActiveStroke(null);
     setBurning(false);
   }, []);
+
+  const clearCurrentImageDraft = useCallback(() => {
+    setDraftsByImage((prev) => clearDraftForImage(prev, currentKey));
+    clearTransientStrokeState();
+  }, [currentKey, clearTransientStrokeState]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -88,8 +111,10 @@ export function ImageLightboxModal({
     setPan({ x: 0, y: 0 });
     setCopied(false);
     setAnnotating(false);
-    clearAnnotationState();
-  }, [isOpen, initialIndex, resolvedImages.length, clearAnnotationState]);
+    setDraftsByImage({});
+    setLoadedKeys({});
+    clearTransientStrokeState();
+  }, [isOpen, initialIndex, resolvedImages.length, clearTransientStrokeState]);
 
   const resetView = useCallback(() => {
     setScale(1);
@@ -100,33 +125,39 @@ export function ImageLightboxModal({
     if (resolvedImages.length <= 1) return;
     setIndex((i) => (i - 1 + resolvedImages.length) % resolvedImages.length);
     resetView();
-    clearAnnotationState();
-  }, [resolvedImages.length, resetView, clearAnnotationState]);
+    clearTransientStrokeState();
+  }, [resolvedImages.length, resetView, clearTransientStrokeState]);
 
   const goNext = useCallback(() => {
     if (resolvedImages.length <= 1) return;
     setIndex((i) => (i + 1) % resolvedImages.length);
     resetView();
-    clearAnnotationState();
-  }, [resolvedImages.length, resetView, clearAnnotationState]);
+    clearTransientStrokeState();
+  }, [resolvedImages.length, resetView, clearTransientStrokeState]);
 
   const handleUndo = useCallback(() => {
-    setStrokes((prev) => {
-      if (prev.length === 0) return prev;
-      const popped = prev[prev.length - 1];
-      setRedoStack((r) => [...r, popped]);
-      return prev.slice(0, -1);
+    setDraftsByImage((prev) => {
+      const draft = getDraftForImage(prev, currentKey);
+      if (draft.strokes.length === 0) return prev;
+      const popped = draft.strokes[draft.strokes.length - 1];
+      return saveDraftForImage(prev, currentKey, {
+        strokes: draft.strokes.slice(0, -1),
+        redoStack: [...draft.redoStack, popped],
+      });
     });
-  }, []);
+  }, [currentKey]);
 
   const handleRedo = useCallback(() => {
-    setRedoStack((prev) => {
-      if (prev.length === 0) return prev;
-      const popped = prev[prev.length - 1];
-      setStrokes((s) => [...s, popped]);
-      return prev.slice(0, -1);
+    setDraftsByImage((prev) => {
+      const draft = getDraftForImage(prev, currentKey);
+      if (draft.redoStack.length === 0) return prev;
+      const popped = draft.redoStack[draft.redoStack.length - 1];
+      return saveDraftForImage(prev, currentKey, {
+        strokes: [...draft.strokes, popped],
+        redoStack: draft.redoStack.slice(0, -1),
+      });
     });
-  }, []);
+  }, [currentKey]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -314,6 +345,14 @@ export function ImageLightboxModal({
         >
           <Pen className="h-3.5 w-3.5" />
           <span>{t('annotate.toggleBtn')}</span>
+          {strokes.length > 0 && (
+            <span
+              data-testid="lightbox-annotation-count"
+              className="ml-0.5 rounded-full bg-white/25 px-1.5 py-0.2 font-mono text-[10px]"
+            >
+              {strokes.length}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -405,11 +444,34 @@ export function ImageLightboxModal({
             transition: dragging ? 'none' : 'transform 120ms ease-out',
           }}
         >
+          {!loadedKeys[currentKey] && current.thumbnailSrc && (
+            <img
+              src={current.thumbnailSrc}
+              alt={current.alt}
+              aria-hidden="true"
+              data-testid="lightbox-thumbnail-placeholder"
+              draggable={false}
+              className="absolute inset-0 h-full w-full scale-105 select-none object-contain blur-sm"
+            />
+          )}
+          {!loadedKeys[currentKey] && (
+            <div
+              data-testid="lightbox-loading-indicator"
+              className="pointer-events-none absolute left-1/2 top-1/2 z-10 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-3 py-1 text-[11px] text-white/90 backdrop-blur-xs"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>{t('lightbox.loadingImage')}</span>
+            </div>
+          )}
           <img
             src={current.src}
             alt={current.alt}
             draggable={false}
-            className="block max-h-[78vh] max-w-[88vw] select-none object-contain"
+            onLoad={() => setLoadedKeys((prev) => ({ ...prev, [currentKey]: true }))}
+            onError={() => setLoadedKeys((prev) => ({ ...prev, [currentKey]: true }))}
+            className={`relative block max-h-[78vh] max-w-[88vw] select-none object-contain transition-opacity duration-200 ${
+              loadedKeys[currentKey] ? 'opacity-100' : current.thumbnailSrc ? 'opacity-0' : 'opacity-90'
+            }`}
           />
           {annotating && (
             <ImageAnnotationCanvas
@@ -441,8 +503,14 @@ export function ImageLightboxModal({
                 activeStrokeRef.current = null;
                 setActiveStroke(null);
                 if (!cur || cur.points.length === 0) return;
-                setStrokes((prev) => (prev.some((s) => s.id === cur.id) ? prev : [...prev, cur]));
-                setRedoStack([]);
+                setDraftsByImage((prev) => {
+                  const draft = getDraftForImage(prev, currentKey);
+                  if (draft.strokes.some((s) => s.id === cur.id)) return prev;
+                  return saveDraftForImage(prev, currentKey, {
+                    strokes: [...draft.strokes, cur],
+                    redoStack: [],
+                  });
+                });
               }}
             />
           )}
@@ -461,13 +529,14 @@ export function ImageLightboxModal({
           busy={burning}
           onUndo={handleUndo}
           onRedo={handleRedo}
-          onClear={clearAnnotationState}
+          onClear={clearCurrentImageDraft}
           onAttachAnnotated={() => {
             if (strokes.length === 0 || burning) return;
             setBurning(true);
             void burnAnnotationsToPngFile(current.src, strokes, current.alt)
               .then((file) => {
                 dispatchAttachFilesToComposer([file]);
+                setDraftsByImage((prev) => clearDraftForImage(prev, currentKey));
                 onClose();
               })
               .catch(() => {
@@ -484,6 +553,11 @@ export function ImageLightboxModal({
           </span>
         )}
         <span className="truncate">{current.alt}</span>
+        {annotatedCount > 1 && (
+          <span className="shrink-0 rounded-full bg-blue-500/80 px-1.5 text-[10px] text-white">
+            {annotatedCount}
+          </span>
+        )}
       </div>
     </div>,
     document.body,

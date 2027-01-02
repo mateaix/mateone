@@ -4868,5 +4868,13 @@
   "diff.compactCommentsBtn": "Compacto",
   "diff.expandCommentsBtn": "Expandido",
   "diff.commentsIndexBtn": "Lista ({count})",
-  "diff.repoSwitcherLabel": "Cambiar repo"
+  "diff.repoSwitcherLabel": "Cambiar repo",
+  "toolchains.installing": "Instalando…",
+  "settings.unsavedBanner": "Tienes cambios sin guardar. Guarda antes de salir.",
+  "settings.discardChangesBtn": "Descartar",
+  "settings.unsavedLeaveConfirm": "Hay cambios sin guardar en Ajustes. ¿Descartarlos y salir?",
+  "contextRing.compactingBtn": "Compactando…",
+  "contextRing.compactingBanner": "Compactando el contexto de la conversación…",
+  "contextRing.savedBadge": "Ahorrados {saved} tok ({percent}%)",
+  "lightbox.loadingImage": "Cargando imagen completa…"
 }

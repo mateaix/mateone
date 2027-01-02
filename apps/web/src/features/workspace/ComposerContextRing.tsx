@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eraser, Minimize2 } from 'lucide-react';
+import { Eraser, Loader2, Minimize2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiInput } from '../../components/ui';
 import { formatCompactTokens } from './sessionTelemetry';
 import {
+  CONTEXT_COMPACTING_EVENT,
   CONTEXT_USAGE_SNAPSHOT_EVENT,
   TRIGGER_CONTEXT_COMPACT_EVENT,
   type SessionContextUsage,
@@ -37,6 +38,7 @@ export function ComposerContextRing({
   const { t } = useI18n();
   const [usage, setUsage] = useState<SessionContextUsage>(latestContextUsage);
   const [open, setOpen] = useState(false);
+  const [compacting, setCompacting] = useState(false);
   const [focusNote, setFocusNote] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -46,8 +48,16 @@ export function ComposerContextRing({
       const next = (ev as CustomEvent<SessionContextUsage>).detail;
       if (next) setUsage(next);
     };
+    const syncCompacting = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ compacting?: boolean }>).detail;
+      setCompacting(Boolean(detail?.compacting));
+    };
     window.addEventListener(CONTEXT_USAGE_SNAPSHOT_EVENT, sync);
-    return () => window.removeEventListener(CONTEXT_USAGE_SNAPSHOT_EVENT, sync);
+    window.addEventListener(CONTEXT_COMPACTING_EVENT, syncCompacting);
+    return () => {
+      window.removeEventListener(CONTEXT_USAGE_SNAPSHOT_EVENT, sync);
+      window.removeEventListener(CONTEXT_COMPACTING_EVENT, syncCompacting);
+    };
   }, []);
 
   useEffect(() => {
@@ -79,6 +89,7 @@ export function ComposerContextRing({
         : 'var(--mo-accent-primary)';
 
   const handleCompact = () => {
+    if (compacting) return;
     window.dispatchEvent(
       new CustomEvent(TRIGGER_CONTEXT_COMPACT_EVENT, {
         detail: { focusInstruction: focusNote.trim() || undefined },
@@ -102,6 +113,9 @@ export function ComposerContextRing({
         })}
         className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
       >
+        {compacting ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: ringColor }} />
+        ) : (
         <svg width="20" height="20" viewBox="0 0 20 20" className="-rotate-90">
           <circle
             cx="10"
@@ -123,6 +137,7 @@ export function ComposerContextRing({
             strokeDashoffset={dashOffset}
           />
         </svg>
+        )}
       </button>
 
       {open && (
@@ -177,15 +192,27 @@ export function ComposerContextRing({
             <button
               type="button"
               data-testid="context-compact-btn"
+              disabled={compacting}
               onClick={handleCompact}
-              className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-2.5 text-[11px] font-medium"
+              className={`inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-lg px-2.5 text-[11px] font-medium ${
+                compacting ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+              }`}
               style={{
                 backgroundColor: 'var(--mo-send-bg)',
                 color: 'var(--mo-send-fg)',
               }}
             >
-              <Minimize2 className="h-3 w-3" />
-              <span>{t('contextRing.compactBtn')}</span>
+              {compacting ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>{t('contextRing.compactingBtn')}</span>
+                </>
+              ) : (
+                <>
+                  <Minimize2 className="h-3 w-3" />
+                  <span>{t('contextRing.compactBtn')}</span>
+                </>
+              )}
             </button>
             <button
               type="button"

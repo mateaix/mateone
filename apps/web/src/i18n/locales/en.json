@@ -4868,5 +4868,13 @@
   "diff.compactCommentsBtn": "Compact",
   "diff.expandCommentsBtn": "Expanded",
   "diff.commentsIndexBtn": "List ({count})",
-  "diff.repoSwitcherLabel": "Switch repo"
+  "diff.repoSwitcherLabel": "Switch repo",
+  "toolchains.installing": "Installing…",
+  "settings.unsavedBanner": "You have unsaved changes. Save before leaving.",
+  "settings.discardChangesBtn": "Discard",
+  "settings.unsavedLeaveConfirm": "You have unsaved changes in Settings. Discard them and leave?",
+  "contextRing.compactingBtn": "Compacting…",
+  "contextRing.compactingBanner": "Compacting conversation context…",
+  "contextRing.savedBadge": "Saved {saved} tok ({percent}%)",
+  "lightbox.loadingImage": "Loading full image…"
 }

@@ -6,31 +6,41 @@ import {
   Loader2,
   RefreshCw,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiButton } from '../../components/ui';
+import { fetchToolchainsStatus } from '../projects/projectsApi';
 import {
-  fetchToolchainsStatus,
-  installToolchain,
-  type ToolchainsReportDto,
-} from '../projects/projectsApi';
+  clearToolchainInstallNotice,
+  getToolchainInstallSnapshot,
+  setCachedToolchainsReport,
+  startToolchainInstall,
+  subscribeToolchainInstallStore,
+} from './toolchainInstallStore';
 
 export function SettingsToolchainsSection() {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
-  const [report, setReport] = useState<ToolchainsReportDto | null>(null);
+  const [snapshot, setSnapshot] = useState(() => getToolchainInstallSnapshot());
   const [loading, setLoading] = useState(false);
-  const [installingId, setInstallingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSnapshot(getToolchainInstallSnapshot());
+    return subscribeToolchainInstallStore(() => {
+      setSnapshot(getToolchainInstallSnapshot());
+    });
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setNotice(null);
+    setLoadError(null);
     try {
       const next = await fetchToolchainsStatus();
-      setReport(next);
+      setCachedToolchainsReport(next);
     } catch (err) {
-      setNotice({ kind: 'err', text: err instanceof Error ? err.message : String(err) });
+      setLoadError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -40,24 +50,18 @@ export function SettingsToolchainsSection() {
     void load();
   }, [load]);
 
-  const handleInstall = async (id: string, name: string) => {
-    if (installingId) return;
-    setInstallingId(id);
-    setNotice(null);
-    try {
-      const res = await installToolchain(id);
-      if (res.ok) {
-        setNotice({ kind: 'ok', text: t('toolchains.installOk', { name }) });
-      } else {
-        setNotice({ kind: 'err', text: res.error || t('toolchains.installFailed', { name }) });
-      }
-      await load();
-    } catch (err) {
-      setNotice({ kind: 'err', text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setInstallingId(null);
-    }
+  const handleInstall = (id: string, name: string) => {
+    void startToolchainInstall({
+      id,
+      name,
+      okText: t('toolchains.installOk', { name }),
+      failedText: t('toolchains.installFailed', { name }),
+    });
   };
+
+  const report = snapshot.report;
+  const notice = snapshot.notice;
+  const activeCount = Object.keys(snapshot.installing).length;
 
   return (
     <section
@@ -73,6 +77,12 @@ export function SettingsToolchainsSection() {
           <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             <Wrench className="h-4 w-4 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
             <span>{t('toolchains.title')}</span>
+            {activeCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-300">
+                <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                <span>{t('toolchains.installing')}</span>
+              </span>
+            )}
           </div>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             {t('toolchains.subtitle')}
@@ -84,20 +94,37 @@ export function SettingsToolchainsSection() {
         </UiButton>
       </div>
 
+      {loadError && (
+        <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">
+          {loadError}
+        </div>
+      )}
+
       {notice && (
         <div
-          className={`rounded-xl border px-3 py-2 text-xs ${
+          data-testid="toolchain-install-notice"
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
             notice.kind === 'ok'
               ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
               : 'border-red-500/35 bg-red-500/10 text-red-600 dark:text-red-400'
           }`}
         >
-          {notice.text}
+          <span>{notice.text}</span>
+          <button
+            type="button"
+            onClick={() => clearToolchainInstallNotice()}
+            aria-label={t('common.close')}
+            className="cursor-pointer opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
       <div className="divide-y rounded-xl border" style={{ borderColor: 'var(--mo-border-default)' }}>
-        {(report?.items ?? []).map((item) => (
+        {(report?.items ?? []).map((item) => {
+          const isInstallingThis = Boolean(snapshot.installing[item.id]);
+          return (
           <div
             key={item.id}
             data-testid={`toolchain-row-${item.id}`}
@@ -131,15 +158,15 @@ export function SettingsToolchainsSection() {
                   <UiButton
                     variant="primary"
                     size="sm"
-                    disabled={installingId !== null}
-                    onClick={() => void handleInstall(item.id, item.displayName)}
+                    disabled={isInstallingThis}
+                    onClick={() => handleInstall(item.id, item.displayName)}
                   >
-                    {installingId === item.id ? (
+                    {isInstallingThis ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
                     ) : (
                       <Download className="h-3 w-3" />
                     )}
-                    <span>{t('toolchains.install')}</span>
+                    <span>{isInstallingThis ? t('toolchains.installing') : t('toolchains.install')}</span>
                   </UiButton>
                 ) : (
                   <a
@@ -156,7 +183,8 @@ export function SettingsToolchainsSection() {
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

@@ -15,6 +15,7 @@ export interface SessionCompactionRecord {
   afterMessageId: string | null;
   messageCount: number;
   estimatedTokensBefore: number;
+  estimatedTokensAfter?: number;
   focusInstruction: string | null;
   digest: string;
   compactedAtMs: number;
@@ -23,7 +24,38 @@ export interface SessionCompactionRecord {
 export const CONTEXT_COMPACTION_STORAGE_KEY = 'mateone.contextCompaction.v1';
 export const CONTEXT_COMPACTION_UPDATED_EVENT = 'mateone:context-compaction-updated';
 export const CONTEXT_USAGE_SNAPSHOT_EVENT = 'mateone:context-usage-snapshot';
+export const CONTEXT_COMPACTING_EVENT = 'mateone:context-compacting-state';
 export const TRIGGER_CONTEXT_COMPACT_EVENT = 'mateone:trigger-context-compact';
+
+export interface CompactionSavingsSummary {
+  estimatedTokensAfter: number;
+  savedTokens: number;
+  savedPercent: number;
+}
+
+export function computeCompactionSavings(
+  beforeTokens: number,
+  digestText: string,
+  recordedAfterTokens?: number,
+): CompactionSavingsSummary {
+  const before = Math.max(0, Math.round(beforeTokens));
+  const rawAfter =
+    typeof recordedAfterTokens === 'number' &&
+    Number.isFinite(recordedAfterTokens) &&
+    recordedAfterTokens >= 0
+      ? Math.round(recordedAfterTokens)
+      : digestText.trim().length > 0
+        ? Math.max(1, Math.ceil(digestText.trim().length / 4))
+        : 0;
+  const estimatedTokensAfter = Math.min(before, rawAfter);
+  const savedTokens = Math.max(0, before - estimatedTokensAfter);
+  const savedPercent = before > 0 ? Math.round((savedTokens / before) * 100) : 0;
+  return {
+    estimatedTokensAfter,
+    savedTokens,
+    savedPercent,
+  };
+}
 
 export interface CompactionBudget {
   maxTokens: number;

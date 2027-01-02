@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -28,6 +28,7 @@ import { SettingsNotificationsSection } from './SettingsNotificationsSection';
 import { SettingsCloudInboxAndFeedbackSection } from './SettingsCloudInboxAndFeedbackSection';
 import { SettingsToolchainsSection } from './SettingsToolchainsSection';
 import { SettingsTrustedWorkspacesSection } from './SettingsTrustedWorkspacesSection';
+import { registerDirtyFormGuard } from '../../lib/unsavedChangesGuard';
 import { useTheme } from '../../theme';
 import {
   DEFAULT_CONNECTION_CONFIG,
@@ -126,6 +127,15 @@ export function SettingsView() {
   const [prefsError, setPrefsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [savedPrefsSnapshot, setSavedPrefsSnapshot] = useState<{
+    region: string;
+    titleModel: string;
+    compactionModel: string;
+    memoryModel: string;
+    utilityModel: string;
+    thresholdPct: number;
+  } | null>(null);
+  const hasUnsavedRef = useRef(false);
 
   const runDiagnostics = useCallback(async (cfgOverride?: Partial<ConnectionConfig>, forceRefresh = false) => {
     const active = { ...getConnectionConfig(), ...cfgOverride };
@@ -162,6 +172,14 @@ export function SettingsView() {
       setMemoryModel(prefs.auxiliaryModels.memoryModel);
       setUtilityModel(prefs.auxiliaryModels.utilityModel);
       setThresholdPct(prefs.auxiliaryModels.contextCompactThresholdPct);
+      setSavedPrefsSnapshot({
+        region: prefs.region,
+        titleModel: prefs.auxiliaryModels.titleModel,
+        compactionModel: prefs.auxiliaryModels.compactionModel,
+        memoryModel: prefs.auxiliaryModels.memoryModel,
+        utilityModel: prefs.auxiliaryModels.utilityModel,
+        thresholdPct: prefs.auxiliaryModels.contextCompactThresholdPct,
+      });
     } catch (e) {
       setPrefsError(e instanceof Error ? e.message : 'Backend unreachable');
     } finally {
@@ -260,7 +278,68 @@ export function SettingsView() {
       }),
     });
     setRegion(updated.region);
+    setSavedPrefsSnapshot({
+      region: updated.region,
+      titleModel,
+      compactionModel,
+      memoryModel,
+      utilityModel,
+      thresholdPct,
+    });
     setSavedNotice(t('settings.savedRegionPrefsNotice', { region: updated.activeEndpoint.name }));
+  };
+
+  const endpointDirty =
+    backendDraft !== connCfg.backendUrl ||
+    bridgeDraft !== connCfg.localBridgeUrl ||
+    runtimeDraft !== connCfg.localRuntimeUrl ||
+    relayDraft !== connCfg.localRelayUrl ||
+    mcpDraft !== connCfg.localMcpUrl;
+  const prefsDirty =
+    !loading &&
+    !prefsError &&
+    savedPrefsSnapshot !== null &&
+    (region !== savedPrefsSnapshot.region ||
+      titleModel !== savedPrefsSnapshot.titleModel ||
+      compactionModel !== savedPrefsSnapshot.compactionModel ||
+      memoryModel !== savedPrefsSnapshot.memoryModel ||
+      utilityModel !== savedPrefsSnapshot.utilityModel ||
+      thresholdPct !== savedPrefsSnapshot.thresholdPct);
+  const hasUnsavedChanges = endpointDirty || prefsDirty;
+  hasUnsavedRef.current = hasUnsavedChanges;
+
+  useEffect(() => {
+    return registerDirtyFormGuard(
+      'settings-view',
+      () => hasUnsavedRef.current,
+      t('settings.unsavedLeaveConfirm'),
+    );
+  }, [t]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const handleDiscardUnsaved = () => {
+    setBackendDraft(connCfg.backendUrl);
+    setBridgeDraft(connCfg.localBridgeUrl);
+    setRuntimeDraft(connCfg.localRuntimeUrl);
+    setRelayDraft(connCfg.localRelayUrl);
+    setMcpDraft(connCfg.localMcpUrl);
+    if (savedPrefsSnapshot) {
+      setRegion(savedPrefsSnapshot.region);
+      setTitleModel(savedPrefsSnapshot.titleModel);
+      setCompactionModel(savedPrefsSnapshot.compactionModel);
+      setMemoryModel(savedPrefsSnapshot.memoryModel);
+      setUtilityModel(savedPrefsSnapshot.utilityModel);
+      setThresholdPct(savedPrefsSnapshot.thresholdPct);
+    }
   };
 
   const onlineServices = (localProbe?.services ?? []).filter((s) => s.ok).length;
@@ -283,6 +362,18 @@ export function SettingsView() {
           </UiButton>
         }
       />
+
+      {hasUnsavedChanges && (
+        <div
+          data-testid="settings-unsaved-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-300"
+        >
+          <span>{t('settings.unsavedBanner')}</span>
+          <UiButton variant="secondary" size="sm" onClick={handleDiscardUnsaved}>
+            <span>{t('settings.discardChangesBtn')}</span>
+          </UiButton>
+        </div>
+      )}
 
       {savedNotice && (
         <div

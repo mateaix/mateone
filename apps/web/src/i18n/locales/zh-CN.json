@@ -4868,5 +4868,13 @@
   "diff.compactCommentsBtn": "紧凑评论",
   "diff.expandCommentsBtn": "展开评论",
   "diff.commentsIndexBtn": "评论清单 ({count})",
-  "diff.repoSwitcherLabel": "切换仓库"
+  "diff.repoSwitcherLabel": "切换仓库",
+  "toolchains.installing": "安装中…",
+  "settings.unsavedBanner": "有未保存的更改，离开页面前请先保存",
+  "settings.discardChangesBtn": "放弃更改",
+  "settings.unsavedLeaveConfirm": "当前设置页有未保存的更改，确定要放弃并离开吗？",
+  "contextRing.compactingBtn": "压缩中…",
+  "contextRing.compactingBanner": "正在整理并压缩历史上下文…",
+  "contextRing.savedBadge": "节省 {saved} tok ({percent}%)",
+  "lightbox.loadingImage": "正在加载高清原图…"
 }

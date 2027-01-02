@@ -292,6 +292,115 @@ export function dismissResumableTurn(sessionId: string | null | undefined): void
   clearInFlightTurn(sessionId);
 }
 
+export function releaseBootAutoResumeClaim(sessionId: string | null | undefined): void {
+  if (!sessionId) return;
+  claimedThisBoot.delete(sessionId);
+}
+
+export function peekAutoResumeCandidate(
+  sessionId: string,
+  messages: readonly MinimalSessionMessage[],
+  nowMs = Date.now(),
+): { modelSelection?: string; mode: 'replay' | 'continue_interrupted' } | null {
+  if (!isInterruptedTurnAutoResumeEnabled()) return null;
+  if (!sessionId || messages.length === 0) return null;
+  if (claimedThisBoot.has(sessionId)) return null;
+  const lastMsg = messages[messages.length - 1];
+  if (!lastMsg) return null;
+
+  const map = readJournalMap();
+  const rec = map[sessionId];
+
+  if (lastMsg.role !== 'user') {
+    const persistedInterrupted =
+      lastMsg.role === 'assistant' && isPersistedInterruptedAssistantMessage(lastMsg);
+    const journalMarkedInterrupted = Boolean(rec?.interruptedReason);
+    if (!persistedInterrupted && !journalMarkedInterrupted) return null;
+    const prevUser = [...messages]
+      .reverse()
+      .find((m) => m.role === 'user' && (m.contentText ?? '').trim());
+    const originalPrompt = (prevUser?.contentText ?? rec?.prompt ?? '').trim();
+    if (!originalPrompt) return null;
+    if (rec) {
+      const age = nowMs - (rec.updatedAtMs || rec.startedAtMs || 0);
+      if (age > IN_FLIGHT_TTL_MS || rec.resumeAttempts >= MAX_AUTO_RESUME_ATTEMPTS) return null;
+      return { modelSelection: rec.modelSelection, mode: 'continue_interrupted' };
+    }
+    const msgAge = nowMs - (lastMsg.createdAt || 0);
+    if (lastMsg.createdAt > 0 && msgAge >= 0 && msgAge <= IN_FLIGHT_TTL_MS) {
+      const dedupeKey = `interrupted:${lastMsg.id}`;
+      if (!readLegacyResumedIds().includes(dedupeKey)) {
+        return { modelSelection: undefined, mode: 'continue_interrupted' };
+      }
+    }
+    return null;
+  }
+
+  const promptText = (lastMsg.contentText ?? '').trim();
+  if (!promptText) return null;
+  if (rec) {
+    const age = nowMs - (rec.updatedAtMs || rec.startedAtMs || 0);
+    if (age > IN_FLIGHT_TTL_MS || rec.resumeAttempts >= MAX_AUTO_RESUME_ATTEMPTS) return null;
+    return { modelSelection: rec.modelSelection, mode: 'replay' };
+  }
+  const msgAge = nowMs - (lastMsg.createdAt || 0);
+  if (lastMsg.createdAt > 0 && msgAge >= 0 && msgAge <= LEGACY_ORPHAN_WINDOW_MS) {
+    if (!readLegacyResumedIds().includes(lastMsg.id)) {
+      return { modelSelection: undefined, mode: 'replay' };
+    }
+  }
+  return null;
+}
+
+export async function waitForLocalRuntimeHealth(
+  urls: string[],
+  opts?: { timeoutMs?: number; intervalMs?: number; signal?: AbortSignal },
+): Promise<boolean> {
+  const cleanUrls = urls.map((u) => u.trim()).filter(Boolean);
+  if (cleanUrls.length === 0) return true;
+  const timeoutMs = opts?.timeoutMs ?? 8_000;
+  const intervalMs = opts?.intervalMs ?? 250;
+  const signal = opts?.signal;
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() <= deadline) {
+    if (signal?.aborted) return false;
+    let allOk = true;
+    for (const url of cleanUrls) {
+      if (signal?.aborted) return false;
+      const ac = new AbortController();
+      const tmr = setTimeout(() => ac.abort(), 1_200);
+      const onParentAbort = () => ac.abort();
+      signal?.addEventListener('abort', onParentAbort, { once: true });
+      try {
+        const res = await fetch(url, { method: 'GET', signal: ac.signal });
+        if (!res.ok) {
+          allOk = false;
+          break;
+        }
+      } catch {
+        allOk = false;
+        break;
+      } finally {
+        clearTimeout(tmr);
+        signal?.removeEventListener('abort', onParentAbort);
+      }
+    }
+    if (allOk) return true;
+    if (signal?.aborted) return false;
+    if (Date.now() + intervalMs > deadline) break;
+    await new Promise<void>((resolve) => {
+      const waitTmr = setTimeout(resolve, intervalMs);
+      const onAbort = () => {
+        clearTimeout(waitTmr);
+        resolve();
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+  return false;
+}
+
 export function listResumableInFlightTurns(nowMs = Date.now()): InFlightTurnRecord[] {
   const map = readJournalMap();
   let mutated = false;

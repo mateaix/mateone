@@ -8,10 +8,13 @@ import {
   isPersistedInterruptedAssistantMessage,
   isTransientStreamDisconnectError,
   listResumableInFlightTurns,
+  peekAutoResumeCandidate,
   recordInFlightTurn,
+  releaseBootAutoResumeClaim,
   resetBootAutoResumeClaimsForTest,
   setInterruptedTurnAutoResumeEnabled,
   updateInFlightTurnCheckpoint,
+  waitForLocalRuntimeHealth,
 } from '../features/workspace/inFlightTurnJournal';
 import { parseUsageBadge } from '../features/workspace/workspaceTypes';
 import { streamLocalCliTurn, streamLocalModelChat } from '../lib/localRuntime';
@@ -240,5 +243,60 @@ describe('restart recovery & stream interruption detection', () => {
     expect(prompt).toContain('automatic recovery attempt 2');
     expect(prompt).not.toContain('x'.repeat(481));
     expect(prompt.length).toBeLessThan(1_000);
+  });
+
+  it('keeps peekAutoResumeCandidate read-only and supports releaseBootAutoResumeClaim', () => {
+    const now = 1_700_000_000_000;
+    recordInFlightTurn({
+      sessionId: 'sess-peek',
+      prompt: 'Resume after daemon ready',
+      modelSelection: 'cli::codex',
+      startedAtMs: now - 4_000,
+    });
+    const msgs = [
+      { id: 'u1', role: 'user', contentText: 'Resume after daemon ready', createdAt: now - 4_000 },
+    ];
+
+    // Repeated peeks must not increment resumeAttempts or block claiming
+    expect(peekAutoResumeCandidate('sess-peek', msgs, now)).toEqual({
+      modelSelection: 'cli::codex',
+      mode: 'replay',
+    });
+    expect(peekAutoResumeCandidate('sess-peek', msgs, now)).toEqual({
+      modelSelection: 'cli::codex',
+      mode: 'replay',
+    });
+    expect(listResumableInFlightTurns(now)[0].resumeAttempts).toBe(0);
+
+    const claim1 = claimTurnForAutoResume('sess-peek', msgs, now);
+    expect(claim1?.attempt).toBe(1);
+    expect(peekAutoResumeCandidate('sess-peek', msgs, now)).toBeNull();
+
+    // Release claim when cold-boot dispatch failed before daemon started
+    releaseBootAutoResumeClaim('sess-peek');
+    expect(peekAutoResumeCandidate('sess-peek', msgs, now)).toEqual({
+      modelSelection: 'cli::codex',
+      mode: 'replay',
+    });
+    const claim2 = claimTurnForAutoResume('sess-peek', msgs, now + 500);
+    expect(claim2?.attempt).toBe(2);
+  });
+
+  it('waitForLocalRuntimeHealth retries transient failures until endpoints return 200', async () => {
+    let calls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      calls += 1;
+      if (calls < 3) {
+        throw new Error('Failed to fetch');
+      }
+      return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+    });
+
+    const ok = await waitForLocalRuntimeHealth(['http://127.0.0.1:8082/health'], {
+      timeoutMs: 1_500,
+      intervalMs: 10,
+    });
+    expect(ok).toBe(true);
+    expect(calls).toBeGreaterThanOrEqual(3);
   });
 });

@@ -101,9 +101,12 @@ import {
   dismissResumableTurn,
   isTransientStreamDisconnectError,
   listResumableInFlightTurns,
+  peekAutoResumeCandidate,
   recordInFlightTurn,
+  releaseBootAutoResumeClaim,
   scheduleIdleTask,
   updateInFlightTurnCheckpoint,
+  waitForLocalRuntimeHealth,
 } from './inFlightTurnJournal';
 import {
   buildGoalInactiveNote,
@@ -221,6 +224,7 @@ export function WorkspaceIdeView({
     return [];
   });
   const [modelsBootReady, setModelsBootReady] = useState(false);
+  const [tier2BootReady, setTier2BootReady] = useState(false);
   const [autoResumeNotice, setAutoResumeNotice] = useState<string | null>(null);
   const [resumableBannerTick, setResumableBannerTick] = useState(0);
   const isAppUnloadingRef = useRef(false);
@@ -556,30 +560,34 @@ export function WorkspaceIdeView({
   const loadTier2Deferred = useCallback(async () => {
     if (tier2LoadedRef.current) return;
     tier2LoadedRef.current = true;
-    const cat = await apiRequest<CatalogSummary>('/api/v1/models/catalog').catch(() => null);
-    const extraEps = readCustomLocalEndpoints(cat?.customProviders ?? []);
-    const [disc, w, localProbe, skillList, botList, memList] = await Promise.all([
-      discoverLocalModelsDualPlane(undefined, extraEps.length > 0 ? extraEps : undefined)
-        .then((r) => r.report)
-        .catch(() => ({ models: [] })),
-      apiRequest<AccountWalletView>('/api/v1/billing/wallet').catch(() => null),
-      probeLocalServices().catch(() => ({ services: [], harnesses: [], desktop: null })),
-      apiRequest<SkillSummary[]>('/api/v1/skills').catch(() => []),
-      apiRequest<BotSummary[]>('/api/v1/bots').catch(() => []),
-      memoryApi.list().catch(() => []),
-    ]);
-    setLocalModels(disc.models ?? []);
-    setWallet(w);
-    if (localProbe.harnesses && localProbe.harnesses.length > 0) {
-      setCliHarnesses(localProbe.harnesses);
-      try {
-        window.localStorage.setItem(CLI_HARNESSES_CACHE_KEY, JSON.stringify(localProbe.harnesses));
-      } catch {
-        // ignore quota errors
+    try {
+      const cat = await apiRequest<CatalogSummary>('/api/v1/models/catalog').catch(() => null);
+      const extraEps = readCustomLocalEndpoints(cat?.customProviders ?? []);
+      const [disc, w, localProbe, skillList, botList, memList] = await Promise.all([
+        discoverLocalModelsDualPlane(undefined, extraEps.length > 0 ? extraEps : undefined)
+          .then((r) => r.report)
+          .catch(() => ({ models: [] })),
+        apiRequest<AccountWalletView>('/api/v1/billing/wallet').catch(() => null),
+        probeLocalServices().catch(() => ({ services: [], harnesses: [], desktop: null })),
+        apiRequest<SkillSummary[]>('/api/v1/skills').catch(() => []),
+        apiRequest<BotSummary[]>('/api/v1/bots').catch(() => []),
+        memoryApi.list().catch(() => []),
+      ]);
+      setLocalModels(disc.models ?? []);
+      setWallet(w);
+      if (localProbe.harnesses && localProbe.harnesses.length > 0) {
+        setCliHarnesses(localProbe.harnesses);
+        try {
+          window.localStorage.setItem(CLI_HARNESSES_CACHE_KEY, JSON.stringify(localProbe.harnesses));
+        } catch {
+          // ignore quota errors
+        }
       }
+      setSkills(skillList); setBots(botList); setMemories(memList);
+      void skillMcp.loadMcpCatalog();
+    } finally {
+      setTier2BootReady(true);
     }
-    setSkills(skillList); setBots(botList); setMemories(memList);
-    void skillMcp.loadMcpCatalog();
   }, [skillMcp.loadMcpCatalog]);
 
   const loadModelsAndPalettes = useCallback(async () => {
@@ -722,36 +730,90 @@ export function WorkspaceIdeView({
     };
   }, []);
 
-  // Crash-evidenced automatic resume: only fires when a task was force-killed / interrupted mid-flight
+  // Crash-evidenced automatic resume: wait for tier-2 model/CLI discovery and local runtime health before claiming
   useEffect(() => {
     if (!selectedId || !detail || detail.session.session.id !== selectedId || streaming || !modelsBootReady) {
       return;
     }
-    const claimed = claimTurnForAutoResume(selectedId, detail.messages);
-    if (!claimed) return;
-    if (claimed.externalSessionId) {
-      const targetSel = claimed.modelSelection || modelSelection;
-      const route = resolveRouteForSelection(targetSel);
-      if (route.route === 'cli' && route.cliHarnessKind) {
-        const effCred = resolveEffectiveCliCredentialMode(route.cliHarnessKind);
-        externalCliSessionRef.current[`${selectedId}::${route.cliHarnessKind}::${effCred}`] =
-          claimed.externalSessionId;
-      }
+    const candidate = peekAutoResumeCandidate(selectedId, detail.messages);
+    if (!candidate) return;
+    if (!tier2LoadedRef.current) {
+      void loadTier2Deferred();
     }
-    const prior =
-      claimed.mode === 'continue_interrupted' ? detail.messages : detail.messages.slice(0, -1);
-    setAutoResumeNotice(`检测到上次中断未完成，已自动续接任务执行（第 ${claimed.attempt} 次恢复）`);
-    setResumableBannerTick((n) => n + 1);
-    const clearTmr = window.setTimeout(() => setAutoResumeNotice(null), 6000);
-    void sendStreamRef.current?.(claimed.prompt, [], {
-      skipUserPersistence: true,
-      priorMessagesOverride: prior,
-      selectionOverride: claimed.modelSelection || undefined,
-      sessionIdOverride: selectedId,
-      trustBypass: true,
-    });
-    return () => window.clearTimeout(clearTmr);
-  }, [selectedId, detail, streaming, modelsBootReady]);
+    if (!tier2BootReady) {
+      setAutoResumeNotice('检测到未完成任务，正在等待模型与本地引擎就绪…');
+      return;
+    }
+
+    const ac = new AbortController();
+    let clearTmr: number | null = null;
+    const runResume = async () => {
+      const targetSel = candidate.modelSelection || modelSelection;
+      const needsLocalRuntime =
+        targetSel.startsWith('cli::') || targetSel.startsWith('local::') || targetSel === 'auto';
+      if (needsLocalRuntime) {
+        const cfg = getConnectionConfig();
+        setAutoResumeNotice('检测到未完成任务，正在连接本地执行引擎…');
+        const healthy = await waitForLocalRuntimeHealth(
+          [`${cfg.localRuntimeUrl}/health`, `${cfg.localBridgeUrl}/health`],
+          { timeoutMs: 8_000, signal: ac.signal },
+        );
+        if (ac.signal.aborted) return;
+        if (!healthy) {
+          setAutoResumeNotice('本地执行引擎尚未就绪，请稍后点击重试继续任务');
+          return;
+        }
+      }
+      if (ac.signal.aborted) return;
+
+      const claimed = claimTurnForAutoResume(selectedId, detail.messages);
+      if (!claimed) return;
+      if (claimed.externalSessionId) {
+        const claimSel = claimed.modelSelection || modelSelection;
+        const route = resolveRouteForSelection(claimSel);
+        if (route.route === 'cli' && route.cliHarnessKind) {
+          const effCred = resolveEffectiveCliCredentialMode(route.cliHarnessKind);
+          externalCliSessionRef.current[`${selectedId}::${route.cliHarnessKind}::${effCred}`] =
+            claimed.externalSessionId;
+        } else if (route.route === 'local' || (route.route === 'custom' && isMagpieModel(route.localModelMeta))) {
+          const mp = resolveMagpieExecutionTarget(route.localModelMeta, cliHarnesses, cliPrefsMap);
+          if (mp?.mode === 'cli') {
+            externalCliSessionRef.current[`${selectedId}::${mp.cliKind}::magpie:${mp.baseUrl}`] =
+              claimed.externalSessionId;
+          }
+        }
+      }
+      const prior =
+        claimed.mode === 'continue_interrupted' ? detail.messages : detail.messages.slice(0, -1);
+      setAutoResumeNotice(`检测到上次中断未完成，已自动续接任务执行（第 ${claimed.attempt} 次恢复）`);
+      setResumableBannerTick((n) => n + 1);
+      clearTmr = window.setTimeout(() => setAutoResumeNotice(null), 6000);
+      try {
+        const started = await sendStreamRef.current?.(claimed.prompt, [], {
+          skipUserPersistence: true,
+          priorMessagesOverride: prior,
+          selectionOverride: claimed.modelSelection || undefined,
+          sessionIdOverride: selectedId,
+          trustBypass: true,
+        });
+        if (started === false && !isAppUnloadingRef.current) {
+          releaseBootAutoResumeClaim(selectedId);
+        }
+      } catch (err) {
+        if (
+          !isAppUnloadingRef.current &&
+          isTransientStreamDisconnectError(err instanceof Error ? err.message : String(err))
+        ) {
+          releaseBootAutoResumeClaim(selectedId);
+        }
+      }
+    };
+    void runResume();
+    return () => {
+      ac.abort();
+      if (clearTmr != null) window.clearTimeout(clearTmr);
+    };
+  }, [selectedId, detail, streaming, modelsBootReady, tier2BootReady, loadTier2Deferred]);
 
   useEffect(() => {
     if (sessionsRefreshKey > 0 && selectedId && !streaming) {
@@ -1146,9 +1208,30 @@ export function WorkspaceIdeView({
       }
       applySessionDetail(d, opts);
     };
+    let lastCheckpointWriteMs = 0;
+    let checkpointTextPreview = '';
+    const flushLiveCheckpoint = (sid: string | null, summary: string, force = false) => {
+      if (!sid || !summary.trim()) return;
+      const now = Date.now();
+      if (!force && now - lastCheckpointWriteMs < 1_500) return;
+      lastCheckpointWriteMs = now;
+      updateInFlightTurnCheckpoint(sid, { partialProgressSummary: summary }, now);
+    };
     const onTurnToolCall = (tc: Parameters<typeof handle.upsertTool>[0]) => {
       turnSawToolUse = true;
       handle.upsertTool(tc);
+      flushLiveCheckpoint(
+        activeTargetSessionId,
+        `Executed tool ${tc.toolName}: ${(tc.inputPreview ?? '').slice(0, 140)}`,
+        true,
+      );
+    };
+    const onTurnDelta = (delta: string) => {
+      handle.appendDelta(delta);
+      if (delta) {
+        checkpointTextPreview = `${checkpointTextPreview}${delta}`.slice(-480);
+        flushLiveCheckpoint(activeTargetSessionId, checkpointTextPreview, false);
+      }
     };
     const resolvedPriorMessages = options?.priorMessagesOverride ?? detail?.messages ?? [];
     let injectedMemoryIds: string[] = [];
@@ -1325,11 +1408,6 @@ export function WorkspaceIdeView({
         return true;
       }
 
-      let effectiveSkipUserPersistence = skipUserPersistence;
-      if (!skipUserPersistence && targetSessionId) {
-        const savedUpfront = await persistUserTurnUpfront({ targetSessionId, harnessKind: overrides.cliHarnessKind ?? activeHarness, composedPrompt, setDetail, setOptimisticUserText: () => handle.clearOptimisticUserText(), onSessionsMutated });
-        if (savedUpfront) effectiveSkipUserPersistence = true;
-      }
       if (targetSessionId) {
         userStoppedSessionsRef.current.delete(targetSessionId);
         const lastKnownMessageId = priorMessages[priorMessages.length - 1]?.id ?? null;
@@ -1349,6 +1427,11 @@ export function WorkspaceIdeView({
           lastKnownMessageId,
         });
         setResumableBannerTick((n) => n + 1);
+      }
+      let effectiveSkipUserPersistence = skipUserPersistence;
+      if (!skipUserPersistence && targetSessionId) {
+        const savedUpfront = await persistUserTurnUpfront({ targetSessionId, harnessKind: overrides.cliHarnessKind ?? activeHarness, composedPrompt, setDetail, setOptimisticUserText: () => handle.clearOptimisticUserText(), onSessionsMutated });
+        if (savedUpfront) effectiveSkipUserPersistence = true;
       }
       const guardActiveView = <T,>(fn: (ev: T) => void) => (ev: T) => { if (selectedIdRef.current === targetSessionId) fn(ev); };
 
@@ -1392,7 +1475,7 @@ export function WorkspaceIdeView({
             onPermissionResolved: guardActiveView(eng.handlePermissionResolved),
             onUsageUpdate: guardActiveView(eng.setLiveUsage),
             onTurnChangeSet: guardActiveView(eng.handleTurnChangeSet),
-            onDelta: handle.appendDelta,
+            onDelta: onTurnDelta,
             onExternalSessionBound: (extId) => {
               updateInFlightTurnCheckpoint(targetSessionId, { externalSessionId: extId });
             },
@@ -1431,7 +1514,7 @@ export function WorkspaceIdeView({
           companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence,
           permissionMode: effectivePermissionMode, workspaceRoot: effectiveCwd, userIntent: effectiveUserIntent, onRequestToolApproval,
           signal: handle.abortController.signal, cliThinkingRef: handle.cliThinkingRef,
-          onThinking: handle.appendThinking, onToolCall: onTurnToolCall, onToolResult: handle.completeTool, onDelta: handle.appendDelta,
+          onThinking: handle.appendThinking, onToolCall: onTurnToolCall, onToolResult: handle.completeTool, onDelta: onTurnDelta,
           onInterrupted: () => {
             turnInterrupted = true;
             updateInFlightTurnCheckpoint(targetSessionId, {
@@ -1462,7 +1545,7 @@ export function WorkspaceIdeView({
           companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence,
           permissionMode: effectivePermissionMode, workspaceRoot: effectiveCwd, userIntent: effectiveUserIntent, onRequestToolApproval,
           signal: handle.abortController.signal, cliThinkingRef: handle.cliThinkingRef,
-          onThinking: handle.appendThinking, onToolCall: onTurnToolCall, onToolResult: handle.completeTool, onDelta: handle.appendDelta,
+          onThinking: handle.appendThinking, onToolCall: onTurnToolCall, onToolResult: handle.completeTool, onDelta: onTurnDelta,
           flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail: applyTurnDetail, resetStreamingState: handle.finish, onSessionsMutated,
         });
         if (handled) {
@@ -1492,7 +1575,7 @@ export function WorkspaceIdeView({
         onThinking: handle.appendThinking,
         onToolCall: onTurnToolCall,
         onToolResult: handle.completeTool,
-        onDelta: handle.appendDelta,
+        onDelta: onTurnDelta,
         skipUserPersistence: effectiveSkipUserPersistence,
         flushPendingStream: handle.flush,
         fetchSessionDetail,

@@ -131,6 +131,7 @@ import {
 } from './goalProtocol';
 import { useSessionGoal } from './useSessionGoal';
 import { getCompactionStormTracker } from './compactionStormGuard';
+import { publishGoalSessionIntervention } from './goalInterventionBus';
 import {
   buildModelSourceOptions,
   reconcileLocalModelSelectionPure,
@@ -1136,6 +1137,9 @@ export function WorkspaceIdeView({
         trustBypass: true,
       });
     },
+    onStopSessionStream: (sid) => {
+      stopSessionStream(sid, (tid) => void cancelLocalCliTurn(tid));
+    },
   });
   const trustGate = useWorkspaceTrustGate({
     workspaceRoot,
@@ -1955,12 +1959,15 @@ export function WorkspaceIdeView({
         turnStopRegistryRef.current.noteStop(selectedId, 'steer');
         clearInFlightTurn(selectedId);
         setResumableBannerTick((n) => n + 1);
+        publishGoalSessionIntervention(selectedId, 'steer');
       }
       stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid));
       arenaAbortRef.current?.abort();
     },
-    onDispatchTurn: (entry) =>
-      handleSendStream(entry.text, entry.chips, { quoteOverride: entry.quotedText }),
+    onDispatchTurn: (entry) => {
+      publishGoalSessionIntervention(selectedIdRef.current, 'queue_dispatch');
+      return handleSendStream(entry.text, entry.chips, { quoteOverride: entry.quotedText });
+    },
     onDispatchFailed: (_entry, reason) => {
       const baseMsg = isZh
         ? '排队/插话消息未能交给执行引擎，已放回队列顶部并暂停自动发送'

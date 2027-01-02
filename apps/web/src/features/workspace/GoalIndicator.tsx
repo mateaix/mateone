@@ -22,6 +22,8 @@ import {
   formatGoalRetryTime,
   redactGoalSecretText,
 } from './goalRecovery';
+import { COMPACTION_STORM_REASON } from './compactionStormGuard';
+import { BUDGET_LOWERED_REASON } from './goalEditLifecycle';
 import { formatCompactTokens } from './sessionTelemetry';
 
 function formatElapsedCompact(ms: number): string {
@@ -125,6 +127,8 @@ export function GoalIndicator({
     if (reason === USAGE_LIMIT_REASON) return t('goal.reason.usageLimit');
     if (reason === CAPACITY_OVERLOAD_REASON) return t('goal.reason.capacityOverload');
     if (reason === NETWORK_OUTAGE_REASON) return t('goal.reason.networkOutage');
+    if (reason === COMPACTION_STORM_REASON) return t('goal.reason.compactionStorm');
+    if (reason === BUDGET_LOWERED_REASON) return t('goal.reason.budgetLowered');
     return redactGoalSecretText(reason);
   };
 

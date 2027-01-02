@@ -4881,5 +4881,6 @@
   "sidebar.goalRunning": "Meta",
   "sidebar.goalWaiting": "Espera",
   "sidebar.goalBackoff": "Reint.",
-  "sidebar.goalBlocked": "Bloq."
+  "sidebar.goalBlocked": "Bloq.",
+  "goal.reason.budgetLowered": "El presupuesto bajó del uso actual; turno detenido"
 }

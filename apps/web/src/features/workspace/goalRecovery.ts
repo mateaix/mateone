@@ -39,26 +39,41 @@ export function classifyGoalTurnError(
   if (!msg) return { kind: 'fatal' };
   const lower = msg.toLowerCase();
 
-  // Never retry hard auth / invalid request errors blindly
+  // Never retry hard auth, billing depletion, safety/policy refusal, or invalid request errors
   if (
     /\b(401|403|404)\b/.test(lower) ||
     /(unauthorized|forbidden|invalid[_\s-]*api[_\s-]*key|authentication failed|model not found|invalid model|unsupported parameter)/.test(
+      lower,
+    ) ||
+    /(insufficient[\s_-]*quota|insufficient[\s_-]*credits?|credit[\s_-]*balance|billing[\s_-]*limit|account[\s_-]*depleted|payment[\s_-]*required|\b402\b|余额不足|额度已用完|欠费)/.test(
+      lower,
+    ) ||
+    /(content[_\s-]*filter|cyberpolicy|policy[_\s-]*refusal|safety[_\s-]*refusal|misalignmentpolicyviolation|acp-policy-refusal)/.test(
       lower,
     )
   ) {
     return { kind: 'fatal' };
   }
 
-  // Rate limit / quota exhaustion
+  // Rate limit / temporary quota window (including Chinese provider rate-limit messages)
   if (
     /\b429\b/.test(lower) ||
-    /(rate[\s_-]*limit|too many requests|usage[\s_-]*limit|quota[\s_-]*exceeded|billing[\s_-]*limit|retry[\s_-]*after)/.test(
+    /\[1308\]|已达到\s*(?:5\s*小时|每周)的使用上限|请求过于频繁|触发限流|请稍后重试|(\d+)\s*(?:秒|分钟)后重试/.test(
+      msg,
+    ) ||
+    /(rate[\s_-]*limit|too many requests|usage[\s_-]*limit|quota[\s_-]*exceeded|retry[\s_-]*after)/.test(
       lower,
     )
   ) {
     const retryAfterMatch = /retry[\s_-]*after\s*[:=]?\s*(\d{1,5})\s*(?:s|sec|seconds?)?/i.exec(msg);
-    const retryAfterMs = retryAfterMatch
-      ? Math.max(5_000, Math.min(MAX_RECOVERY_TIMER_MS, Number(retryAfterMatch[1]) * 1000))
+    const zhRetryMatch = /(\d{1,4})\s*(秒|分钟)后重试/.exec(msg);
+    const parsedRetrySec = retryAfterMatch
+      ? Number(retryAfterMatch[1])
+      : zhRetryMatch
+        ? Number(zhRetryMatch[1]) * (zhRetryMatch[2] === '分钟' ? 60 : 1)
+        : Number.NaN;
+    const retryAfterMs = Number.isFinite(parsedRetrySec)
+      ? Math.max(5_000, Math.min(MAX_RECOVERY_TIMER_MS, parsedRetrySec * 1000))
       : undefined;
     const isoMatch = /\b(20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\b/.exec(msg);
     const parsedReset = isoMatch ? Date.parse(isoMatch[1]) : Number.NaN;

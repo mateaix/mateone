@@ -4881,5 +4881,6 @@
   "sidebar.goalRunning": "目標中",
   "sidebar.goalWaiting": "待機",
   "sidebar.goalBackoff": "再試行待",
-  "sidebar.goalBlocked": "停止"
+  "sidebar.goalBlocked": "停止",
+  "goal.reason.budgetLowered": "予算上限が現在の使用量を下回ったため停止しました"
 }

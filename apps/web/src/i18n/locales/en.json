@@ -4881,5 +4881,6 @@
   "sidebar.goalRunning": "Goal",
   "sidebar.goalWaiting": "Waiting",
   "sidebar.goalBackoff": "Retry",
-  "sidebar.goalBlocked": "Blocked"
+  "sidebar.goalBlocked": "Blocked",
+  "goal.reason.budgetLowered": "Budget lowered below current usage; paused active turn"
 }

@@ -4881,5 +4881,6 @@
   "sidebar.goalRunning": "目标中",
   "sidebar.goalWaiting": "待唤醒",
   "sidebar.goalBackoff": "退避中",
-  "sidebar.goalBlocked": "已阻断"
+  "sidebar.goalBlocked": "已阻断",
+  "goal.reason.budgetLowered": "预算上限已下调至当前用量以下，已停止本轮"
 }

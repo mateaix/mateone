@@ -4864,5 +4864,9 @@
   "common.stopping": "Stopping…",
   "stream.loadOlderBtn": "Load {count} earlier messages ({remaining} more)",
   "stream.loadAllOlderBtn": "Show all",
-  "stream.stoppedBeforeDispatchNotice": "Cancelled before dispatch; your message was preserved"
+  "stream.stoppedBeforeDispatchNotice": "Cancelled before dispatch; your message was preserved",
+  "diff.compactCommentsBtn": "Compact",
+  "diff.expandCommentsBtn": "Expanded",
+  "diff.commentsIndexBtn": "List ({count})",
+  "diff.repoSwitcherLabel": "Switch repo"
 }

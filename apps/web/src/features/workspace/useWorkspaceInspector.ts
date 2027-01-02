@@ -394,6 +394,10 @@ export function useWorkspaceInspector(
     [termCmd, workspaceRoot],
   );
 
+  const clearSelectedFile = useCallback(() => {
+    setSelectedFile(null);
+  }, []);
+
   const filteredFiles = useMemo(() => {
     const q = fileFilter.trim().toLowerCase();
     return fileEntries
@@ -408,6 +412,7 @@ export function useWorkspaceInspector(
     setFileFilter,
     fileEntries,
     selectedFile,
+    clearSelectedFile,
     filesError,
     gitContext,
     diffStaged,

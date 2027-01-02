@@ -58,6 +58,7 @@ import {
 } from './markdownTableLayout';
 import { useI18n } from '../i18n';
 import { parseLocalFileReference } from '../lib/localPathLinks';
+import { remarkTableBreakTags } from './markdownTableBreaks';
 import { getDiffLineTone } from '../features/workspace/diffTheme';
 import { parseMarkdownDiffLines } from '../features/workspace/diffViewHelpers';
 import { CodeBlockCard } from './CodeBlockCard';
@@ -765,8 +766,8 @@ class MarkdownErrorBoundary extends Component<
   }
 }
 
-const BASE_REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly];
-const MATH_REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly, remarkMath];
+const BASE_REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly, remarkTableBreakTags];
+const MATH_REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly, remarkTableBreakTags, remarkMath];
 const EMPTY_REHYPE_PLUGINS: Parameters<typeof ReactMarkdown>[0]['rehypePlugins'] = [];
 const MATH_REHYPE_PLUGINS: Parameters<typeof ReactMarkdown>[0]['rehypePlugins'] = [rehypeKatex];
 

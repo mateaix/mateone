@@ -4864,5 +4864,9 @@
   "common.stopping": "停止中…",
   "stream.loadOlderBtn": "さらに古い {count} 件を読み込む（残り {remaining} 件）",
   "stream.loadAllOlderBtn": "すべて表示",
-  "stream.stoppedBeforeDispatchNotice": "送信前にキャンセルされました。入力内容は保持されています"
+  "stream.stoppedBeforeDispatchNotice": "送信前にキャンセルされました。入力内容は保持されています",
+  "diff.compactCommentsBtn": "コンパクト",
+  "diff.expandCommentsBtn": "展開",
+  "diff.commentsIndexBtn": "一覧 ({count})",
+  "diff.repoSwitcherLabel": "リポジトリ切替"
 }

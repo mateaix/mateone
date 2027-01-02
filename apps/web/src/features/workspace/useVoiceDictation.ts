@@ -96,6 +96,34 @@ export function mergeDictationTranscript(
   return { text, nextCaret: before.length + (needLeadSpace ? 1 : 0) + clean.length };
 }
 
+export type VoiceComposerKeyAction = 'finalize-send' | 'cancel-dictation' | 'none';
+
+export function resolveVoiceComposerKeyAction(
+  e: {
+    key: string;
+    shiftKey?: boolean;
+    metaKey?: boolean;
+    ctrlKey?: boolean;
+    isComposing?: boolean;
+  },
+  ctx: {
+    recording: boolean;
+    sendKeyMode: 'enter' | 'mod-enter';
+  },
+): VoiceComposerKeyAction {
+  if (!ctx.recording || e.isComposing) return 'none';
+  if (e.key === 'Escape') return 'cancel-dictation';
+  if (e.key === 'Enter') {
+    if (ctx.sendKeyMode === 'enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      return 'finalize-send';
+    }
+    if (ctx.sendKeyMode === 'mod-enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
+      return 'finalize-send';
+    }
+  }
+  return 'none';
+}
+
 export interface UseVoiceDictationOptions {
   lang: string;
   onFinalTranscript: (chunk: string) => void;
@@ -107,6 +135,7 @@ export function useVoiceDictation({ lang, onFinalTranscript }: UseVoiceDictation
   const [interimText, setInterimText] = useState('');
   const [error, setError] = useState<VoiceDictationError>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const interimTextRef = useRef('');
   const onFinalRef = useRef(onFinalTranscript);
   const clearErrorTimerRef = useRef<number | null>(null);
 
@@ -137,9 +166,34 @@ export function useVoiceDictation({ lang, onFinalTranscript }: UseVoiceDictation
         // ignore stop errors when already stopped
       }
     }
+    interimTextRef.current = '';
     setRecording(false);
     setInterimText('');
   }, []);
+
+  const cancel = useCallback(() => {
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      try {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.abort();
+      } catch {
+        // ignore abort errors when already stopped
+      }
+    }
+    interimTextRef.current = '';
+    setRecording(false);
+    setInterimText('');
+  }, []);
+
+  const flushInterimAndStop = useCallback((): string => {
+    const pending = interimTextRef.current.trim();
+    stop();
+    return pending;
+  }, [stop]);
 
   const start = useCallback(() => {
     const Ctor = getSpeechRecognitionCtor();
@@ -168,7 +222,9 @@ export function useVoiceDictation({ lang, onFinalTranscript }: UseVoiceDictation
             interim += text;
           }
         }
-        setInterimText(interim.trim());
+        const nextInterim = interim.trim();
+        interimTextRef.current = nextInterim;
+        setInterimText(nextInterim);
       };
       rec.onerror = (ev) => {
         const code = ev.error ?? '';
@@ -185,6 +241,7 @@ export function useVoiceDictation({ lang, onFinalTranscript }: UseVoiceDictation
       };
       rec.onend = () => {
         recognitionRef.current = null;
+        interimTextRef.current = '';
         setRecording(false);
         setInterimText('');
       };
@@ -234,6 +291,8 @@ export function useVoiceDictation({ lang, onFinalTranscript }: UseVoiceDictation
     error,
     start,
     stop,
+    cancel,
+    flushInterimAndStop,
     toggle,
     dismissError: () => setError(null),
   };

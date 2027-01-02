@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Code2,
@@ -35,7 +35,13 @@ import {
   inspectProjectVersionDiff,
   listProjectVersionHistory,
 } from '../projects/projectsApi';
-import { findProjectByRootPath } from '../projects/projectsStore';
+import {
+  PROJECTS_UPDATED_EVENT,
+  findProjectByRootPath,
+  readManagedProjects,
+} from '../projects/projectsStore';
+import { EXTRA_DIRS_CHANGED_EVENT, readExtraDirs } from './extraDirsStore';
+import { buildDiffRepoOptions, normalizeRepoPath } from './diffRepoSwitcher';
 import { ProjectVersionPanel } from '../projects/ProjectVersionPanel';
 import { ProjectAppRunnerBar } from '../projects/ProjectAppRunnerBar';
 import { wrapHtmlForSandboxPreview } from './deliverableArtifacts';
@@ -199,9 +205,29 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
   const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [worktreesExpanded, setWorktreesExpanded] = useState(false);
   const [worktreeQuery, setWorktreeQuery] = useState('');
+  const [repoTick, setRepoTick] = useState(0);
   const [latestSnapshot, setLatestSnapshot] = useState<{ title: string; diffText: string } | null>(null);
   const managedProject = findProjectByRootPath(workspaceRoot);
   const liveDiffText = diffResult?.diffText ?? '';
+
+  useEffect(() => {
+    const bump = () => setRepoTick((n) => n + 1);
+    window.addEventListener(EXTRA_DIRS_CHANGED_EVENT, bump);
+    window.addEventListener(PROJECTS_UPDATED_EVENT, bump);
+    return () => {
+      window.removeEventListener(EXTRA_DIRS_CHANGED_EVENT, bump);
+      window.removeEventListener(PROJECTS_UPDATED_EVENT, bump);
+    };
+  }, []);
+
+  const diffRepoOptions = useMemo(() => {
+    void repoTick;
+    return buildDiffRepoOptions({
+      workspaceRoot,
+      extraDirs: readExtraDirs(workspaceRoot),
+      managedProjects: readManagedProjects(),
+    });
+  }, [workspaceRoot, repoTick]);
 
   useEffect(() => {
     setLatestSnapshot(null);
@@ -727,6 +753,29 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 <span className="shrink-0" style={{ color: 'var(--mo-fg-muted)' }}>
                   ({gitContext?.headCommit?.slice(0, 7) ?? 'HEAD'})
                 </span>
+                {diffRepoOptions.length > 1 && (
+                  <select
+                    data-testid="diff-subrepo-switcher"
+                    aria-label={t('diff.repoSwitcherLabel')}
+                    value={normalizeRepoPath(workspaceRoot)}
+                    onChange={(e) => {
+                      onClearInspectedChangeSet?.();
+                      onWorkspaceRootChange(e.target.value);
+                    }}
+                    className="ml-1 max-w-[140px] cursor-pointer truncate rounded border px-1.5 py-0.5 font-sans text-[10.5px] outline-none"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    {diffRepoOptions.map((opt) => (
+                      <option key={opt.path} value={opt.path}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {onIsolateWorktree && (

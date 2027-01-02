@@ -1,6 +1,14 @@
+import { useEffect, type MutableRefObject } from 'react';
 import { Mic, MicOff, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { mapLocaleToSpeechLang, useVoiceDictation } from './useVoiceDictation';
+
+export interface VoiceInputControlHandle {
+  stop: () => void;
+  cancel: () => void;
+  flushInterimAndStop: () => string;
+  isRecording: () => boolean;
+}
 
 export function ComposerRecordingBars({ active = true }: { active?: boolean }) {
   return (
@@ -20,12 +28,18 @@ export interface VoiceInputButtonProps {
   onTranscript: (text: string) => void;
   disabled?: boolean;
   compact?: boolean;
+  onFocusTarget?: () => void;
+  onRecordingChange?: (recording: boolean) => void;
+  controlRef?: MutableRefObject<VoiceInputControlHandle | null>;
 }
 
 export function VoiceInputButton({
   onTranscript,
   disabled = false,
   compact = false,
+  onFocusTarget,
+  onRecordingChange,
+  controlRef,
 }: VoiceInputButtonProps) {
   const { locale, t } = useI18n();
   const {
@@ -33,12 +47,32 @@ export function VoiceInputButton({
     recording,
     interimText,
     error,
+    stop,
+    cancel,
+    flushInterimAndStop,
     toggle,
     dismissError,
   } = useVoiceDictation({
     lang: mapLocaleToSpeechLang(locale),
     onFinalTranscript: onTranscript,
   });
+
+  useEffect(() => {
+    onRecordingChange?.(recording);
+  }, [recording, onRecordingChange]);
+
+  useEffect(() => {
+    if (!controlRef) return;
+    controlRef.current = {
+      stop,
+      cancel,
+      flushInterimAndStop,
+      isRecording: () => recording,
+    };
+    return () => {
+      controlRef.current = null;
+    };
+  }, [controlRef, stop, cancel, flushInterimAndStop, recording]);
 
   const errorLabel =
     error === 'unsupported'
@@ -93,7 +127,10 @@ export function VoiceInputButton({
         type="button"
         disabled={disabled}
         data-testid={compact ? 'inline-voice-btn' : 'composer-voice-btn'}
-        onClick={toggle}
+        onClick={() => {
+          toggle();
+          onFocusTarget?.();
+        }}
         aria-pressed={recording}
         aria-label={title}
         title={title}

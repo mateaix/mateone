@@ -8,6 +8,22 @@ import {
 
 export type WorkspaceShortcutAction = 'toggle-inspector' | 'close-inspector' | 'stop-stream' | null;
 
+export type InspectorCloseStep = 'close-file' | 'clear-changeset' | 'close-inspector';
+
+export function resolveInspectorCloseStep(ctx: {
+  inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
+  hasSelectedFile: boolean;
+  hasInspectedChangeSet: boolean;
+}): InspectorCloseStep {
+  if (ctx.inspectorTab === 'files' && ctx.hasSelectedFile) {
+    return 'close-file';
+  }
+  if (ctx.inspectorTab === 'diff' && ctx.hasInspectedChangeSet) {
+    return 'clear-changeset';
+  }
+  return 'close-inspector';
+}
+
 export function resolveWorkspaceShortcutAction(
   e: {
     key: string;

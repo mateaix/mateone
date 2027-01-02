@@ -73,6 +73,11 @@ function collectCellMetric(node: ReactNode, out: TableCellMetric): void {
     return;
   }
   if (isValidElement(node)) {
+    const tag = getElementTag(node);
+    if (tag === 'br') {
+      out.text += '\n';
+      return;
+    }
     if (isChipLikeElement(node)) {
       out.chipCount += 1;
     }
@@ -147,18 +152,23 @@ export function extractTableGridFromChildren(children: ReactNode): TableGridData
 }
 
 export function estimateCellTextWidthPx(text: string, chipCount = 0): number {
-  let units = 0;
-  for (const char of Array.from(text)) {
-    if (/\s/.test(char)) {
-      units += WHITESPACE_UNITS;
-    } else if (WIDE_GLYPH_RE.test(char)) {
-      units += WIDE_GLYPH_UNITS;
-    } else {
-      units += BASE_GLYPH_UNITS;
+  const lines = text.split(/\r?\n/);
+  let maxUnits = 0;
+  for (const line of lines) {
+    let lineUnits = 0;
+    for (const char of Array.from(line)) {
+      if (/\s/.test(char)) {
+        lineUnits += WHITESPACE_UNITS;
+      } else if (WIDE_GLYPH_RE.test(char)) {
+        lineUnits += WIDE_GLYPH_UNITS;
+      } else {
+        lineUnits += BASE_GLYPH_UNITS;
+      }
     }
+    if (lineUnits > maxUnits) maxUnits = lineUnits;
   }
   const chipBonus = Math.min(Math.max(0, chipCount), MAX_CHIP_BONUS_COUNT) * CHIP_BONUS_PX;
-  return units * TEXT_UNIT_WIDTH_PX + CELL_HORIZONTAL_PADDING_PX + chipBonus;
+  return maxUnits * TEXT_UNIT_WIDTH_PX + CELL_HORIZONTAL_PADDING_PX + chipBonus;
 }
 
 export function computeMarkdownTableColumnLayout(

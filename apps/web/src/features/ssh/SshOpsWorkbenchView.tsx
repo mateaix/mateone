@@ -29,6 +29,8 @@ import {
   type UiWorkbenchTabItem,
   type WorkbenchChromeProps,
 } from '../../components/ui';
+import { getImeGuardState, isImeKeyEvent } from '../workspace/imeGuard';
+import { resolveSshTabCloseOnModW } from './sshTabShortcuts';
 import { useI18n } from '../../i18n';
 import { buildSshHostDiagnosePrompt } from './sshChatPrompts';
 import { AdversarialReviewPanel } from './AdversarialReviewPanel';
@@ -117,6 +119,7 @@ export function SshOpsWorkbenchView({
   const [terminalDockHeight, setTerminalDockHeight] = useState(38);
   const [hostsSidebarOpen, setHostsSidebarOpen] = useState(false);
   const dockContainerRef = useRef<HTMLDivElement>(null);
+  const focusedTermPaneRef = useRef<'primary' | 'secondary'>('primary');
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
   const [editingHost, setEditingHost] = useState<SshHostAsset | null>(null);
@@ -431,7 +434,7 @@ export function SshOpsWorkbenchView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedHostId, sftpHostId, hosts, termTabs]);
 
-  // Ctrl+` toggles bottom-docked terminal inside full dual-pane SFTP or SFTP Files tab
+  // Ctrl+` toggles bottom-docked terminal; Cmd/Ctrl+W closes focused SSH terminal tab
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === '`') {
@@ -442,11 +445,33 @@ export function SshOpsWorkbenchView({
           e.preventDefault();
           toggleFilesTerminal();
         }
+        return;
+      }
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === 'w' &&
+        (tab === 'terminal' || isFilesDockedTerminal) &&
+        termTabs.length > 0 &&
+        !isImeKeyEvent(e, getImeGuardState()) &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        const targetId = resolveSshTabCloseOnModW({
+          activeTermTabId,
+          secondaryTermTabId,
+          focusedPane: focusedTermPaneRef.current,
+        });
+        if (targetId) {
+          e.preventDefault();
+          closeTermTab(targetId);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [tab, isFullDualSftp, selectedHostId, toggleFilesTerminal]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, isFullDualSftp, isFilesDockedTerminal, selectedHostId, termTabs.length, activeTermTabId, secondaryTermTabId, toggleFilesTerminal]);
 
   const handleStartDockResize = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -1107,6 +1132,12 @@ export function SshOpsWorkbenchView({
                       return (
                         <div
                           key={item.id}
+                          onFocusCapture={() => {
+                            focusedTermPaneRef.current = isSecondary && !isPrimary ? 'secondary' : 'primary';
+                          }}
+                          onMouseDownCapture={() => {
+                            focusedTermPaneRef.current = isSecondary && !isPrimary ? 'secondary' : 'primary';
+                          }}
                           onClick={() => {
                             if (isSecondary && !isPrimary) {
                               setSecondaryTermTabId(activeTab?.id ?? null);

@@ -69,8 +69,11 @@ import {
 import { QuickWorkspacePopover } from './QuickWorkspacePopover';
 import { buildPkPresetMatchups } from './arenaMetrics';
 import { HARNESS_OPTIONS } from './workspaceTypes';
-import { mergeDictationTranscript } from './useVoiceDictation';
-import { VoiceInputButton } from './VoiceInputButton';
+import {
+  mergeDictationTranscript,
+  resolveVoiceComposerKeyAction,
+} from './useVoiceDictation';
+import { VoiceInputButton, type VoiceInputControlHandle } from './VoiceInputButton';
 import { ComposerEffortControl, type ReasoningEffortLevel } from './ComposerEffortControl';
 import { ComposerModesPopover } from './ComposerModesPopover';
 import { ComposerPermissionPopover } from './ComposerPermissionPopover';
@@ -258,6 +261,9 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
   const dragDepthRef = useRef(0);
   const cwdBtnRef = useRef<HTMLButtonElement | null>(null);
   const suppressBareNewlineUntilRef = useRef(0);
+  const voiceControlRef = useRef<VoiceInputControlHandle | null>(null);
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const sendAfterDictationRef = useRef<() => void>(() => {});
   const [permHighlightSignal, setPermHighlightSignal] = useState(0);
   const { recordPrompt, resetNavigation, navigateHistory } = useComposerPromptHistory();
   const [squadPreset, setSquadPreset] = useState<InlineSquadPresetId | null>(null);
@@ -271,6 +277,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     }
     onSend();
   };
+  sendAfterDictationRef.current = handleSendWithHistory;
   useEffect(() => {
     const onAttachFiles = (ev: Event) => {
       const files = (ev as CustomEvent<{ files?: File[] }>).detail?.files;
@@ -729,6 +736,37 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           onKeyDown={(e) => {
             const imeActive = isImeKeyEvent(e.nativeEvent, getImeGuardState());
             if (imeActive && e.key === 'Escape') {
+              return;
+            }
+            const voiceAction = resolveVoiceComposerKeyAction(
+              {
+                key: e.key,
+                shiftKey: e.shiftKey,
+                metaKey: e.metaKey,
+                ctrlKey: e.ctrlKey,
+                isComposing: imeActive,
+              },
+              { recording: voiceRecording, sendKeyMode: deliveryPrefs.sendKeyMode },
+            );
+            if (voiceAction === 'cancel-dictation') {
+              e.preventDefault();
+              voiceControlRef.current?.cancel();
+              return;
+            }
+            if (voiceAction === 'finalize-send') {
+              e.preventDefault();
+              suppressBareNewlineUntilRef.current = performance.now() + 100;
+              const trailing = voiceControlRef.current?.flushInterimAndStop() ?? '';
+              if (trailing) {
+                const caret = textareaRef.current?.selectionStart ?? draft.length;
+                const merged = mergeDictationTranscript(draft, caret, trailing);
+                onDraftChange(merged.text, merged.nextCaret);
+                window.setTimeout(() => {
+                  sendAfterDictationRef.current();
+                }, 20);
+              } else if (draft.trim() || attachedChips.length > 0 || quotedText?.trim()) {
+                handleSendWithHistory();
+              }
               return;
             }
             if (
@@ -1309,6 +1347,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             <ComposerContextRing />
             <VoiceInputButton
               disabled={streaming}
+              controlRef={voiceControlRef}
+              onRecordingChange={setVoiceRecording}
+              onFocusTarget={() => {
+                window.setTimeout(() => textareaRef.current?.focus(), 0);
+              }}
               onTranscript={(chunk) => {
                 const caret = textareaRef.current?.selectionStart ?? draft.length;
                 const merged = mergeDictationTranscript(draft, caret, chunk);

@@ -113,6 +113,9 @@ export function InteractiveDiffReviewer({
   const [activeDraft, setActiveDraft] = useState<ActiveLineDraft | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingBody, setEditingBody] = useState('');
+  const [compactComments, setCompactComments] = useState(false);
+  const [expandedCommentIds, setExpandedCommentIds] = useState<Record<string, boolean>>({});
+  const [commentsIndexOpen, setCommentsIndexOpen] = useState(false);
 
   useEffect(() => {
     setExpandedLineLimits({});
@@ -324,10 +327,73 @@ export function InteractiveDiffReviewer({
 
   const renderCommentCard = (c: DiffReviewComment) => {
     const isEditing = editingId === c.id;
+    const isExpanded = !compactComments || Boolean(expandedCommentIds[c.id]) || isEditing;
+    if (!isExpanded) {
+      return (
+        <div
+          key={c.id}
+          data-testid={`diff-comment-card-${c.id}`}
+          data-compact="true"
+          className="my-1 flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px]"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: c.sentAt ? 'var(--mo-border-default)' : 'var(--mo-composer-border-focus)',
+          }}
+        >
+          <span
+            className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium"
+            style={{
+              backgroundColor: 'var(--mo-pill-bg)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            {locationTag(c, t('diff.locationFile'))}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExpandedCommentIds((prev) => ({ ...prev, [c.id]: true }))}
+            className="min-w-0 flex-1 cursor-pointer truncate text-left"
+            style={{ color: c.sentAt ? 'var(--mo-fg-muted)' : 'var(--mo-fg-primary)' }}
+            title={c.body}
+          >
+            {c.body}
+          </button>
+          <span
+            data-testid={`diff-comment-status-${c.id}`}
+            className="shrink-0 rounded px-1 py-0.5 text-[9.5px]"
+            style={{
+              backgroundColor: 'var(--mo-pill-bg)',
+              color: c.sentAt ? 'var(--mo-fg-muted)' : 'var(--mo-fg-primary)',
+            }}
+          >
+            {c.sentAt ? t('diff.statusSent') : t('diff.statusPending')}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExpandedCommentIds((prev) => ({ ...prev, [c.id]: true }))}
+            className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded"
+            style={{ color: 'var(--mo-fg-muted)' }}
+            aria-label={t('diff.expandCommentsBtn')}
+          >
+            <ChevronRight className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDeleteComment(c.id)}
+            title={t('diff.deleteNoteTitle')}
+            className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded"
+            style={{ color: 'var(--mo-fg-muted)' }}
+          >
+            <Trash2 className="h-2.5 w-2.5" />
+          </button>
+        </div>
+      );
+    }
     return (
       <div
         key={c.id}
         data-testid={`diff-comment-card-${c.id}`}
+        data-compact="false"
         className="my-1.5 rounded-lg border px-2.5 py-2 text-[11px]"
         style={{
           backgroundColor: 'var(--mo-bg-surface)',
@@ -357,6 +423,17 @@ export function InteractiveDiffReviewer({
             </span>
           </div>
           <div className="flex items-center gap-1">
+            {compactComments && !isEditing && (
+              <button
+                type="button"
+                onClick={() => setExpandedCommentIds((prev) => ({ ...prev, [c.id]: false }))}
+                title={t('diff.compactCommentsBtn')}
+                className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <ChevronDown className="h-3 w-3" />
+              </button>
+            )}
             {onSendFeedback && (
               <button
                 type="button"
@@ -666,6 +743,36 @@ export function InteractiveDiffReviewer({
               : t('diff.sentNotesCount', { count: sentComments.length })}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="diff-comments-compact-toggle"
+              onClick={() => {
+                setCompactComments((v) => {
+                  const next = !v;
+                  if (next) setExpandedCommentIds({});
+                  return next;
+                });
+              }}
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[10.5px]"
+              style={{
+                borderColor: compactComments ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <span>{compactComments ? t('diff.expandCommentsBtn') : t('diff.compactCommentsBtn')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="diff-comments-index-toggle"
+              onClick={() => setCommentsIndexOpen((v) => !v)}
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[10.5px]"
+              style={{
+                borderColor: commentsIndexOpen ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <span>{t('diff.commentsIndexBtn', { count: scopeComments.length })}</span>
+            </button>
             {pendingComments.length > 0 && onSendFeedback && (
               <>
                 <button
@@ -711,6 +818,47 @@ export function InteractiveDiffReviewer({
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {scopeComments.length > 0 && commentsIndexOpen && (
+        <div
+          data-testid="diff-comments-summary-list"
+          className="max-h-36 space-y-1 overflow-y-auto rounded-lg border p-1.5 text-[10.5px]"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-canvas)',
+          }}
+        >
+          {scopeComments.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => {
+                setCollapsedMap((prev) => ({ ...prev, [c.filePath]: false }));
+                setExpandedCommentIds((prev) => ({ ...prev, [c.id]: true }));
+                window.setTimeout(() => {
+                  const target = document.querySelector<HTMLElement>(
+                    `[data-testid="diff-comment-card-${c.id}"]`,
+                  );
+                  target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 30);
+              }}
+              className="mo-hover flex w-full cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-left"
+              style={{ color: 'var(--mo-fg-primary)' }}
+            >
+              <span
+                className="shrink-0 rounded px-1 py-0.5 font-mono text-[9.5px]"
+                style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+              >
+                {locationTag(c, t('diff.locationFile'))}
+              </span>
+              <span className="shrink-0 font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {c.filePath.split('/').pop()}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{c.body}</span>
+            </button>
+          ))}
         </div>
       )}
 

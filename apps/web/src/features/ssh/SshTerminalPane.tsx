@@ -252,6 +252,18 @@ export function SshTerminalPane({
       }, delay);
     };
 
+    const syncTerminalSize = () => {
+      if (!el || el.clientWidth === 0 || el.clientHeight === 0) return;
+      try {
+        fitAddon.fit();
+        if (term.cols > 0 && term.rows > 0) {
+          ptyRef.current?.resize(term.cols, term.rows);
+        }
+      } catch {
+        // ignore transient hidden container resize
+      }
+    };
+
     const connectStream = () => {
       setConnState(attempts > 0 ? 'reconnecting' : 'connecting');
       void sshTransport
@@ -266,6 +278,8 @@ export function SshTerminalPane({
               attempts = 0;
               setReconnectAttempt(0);
               setConnState('connected');
+              syncTerminalSize();
+              window.requestAnimationFrame(syncTerminalSize);
             } else if (s === 'connecting') {
               setConnState(attempts > 0 ? 'reconnecting' : 'connecting');
             }
@@ -292,6 +306,8 @@ export function SshTerminalPane({
             return;
           }
           ptyRef.current = handle;
+          syncTerminalSize();
+          window.requestAnimationFrame(syncTerminalSize);
         })
         .catch((err) => {
           if (!cancelled && !manualClose) {
@@ -380,12 +396,7 @@ export function SshTerminalPane({
       if (el.clientWidth === 0 || el.clientHeight === 0) return;
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
-        try {
-          fitAddon.fit();
-          ptyRef.current?.resize(term.cols, term.rows);
-        } catch {
-          // ignore transient hidden container resize
-        }
+        syncTerminalSize();
       }, 50);
     });
     ro.observe(el);

@@ -4864,5 +4864,9 @@
   "common.stopping": "중지 중…",
   "stream.loadOlderBtn": "이전 메시지 {count}개 더 보기 (남은 {remaining}개)",
   "stream.loadAllOlderBtn": "모두 보기",
-  "stream.stoppedBeforeDispatchNotice": "전송 전에 취소되었으며 입력 내용이 보존되었습니다"
+  "stream.stoppedBeforeDispatchNotice": "전송 전에 취소되었으며 입력 내용이 보존되었습니다",
+  "diff.compactCommentsBtn": "간략히",
+  "diff.expandCommentsBtn": "펼치기",
+  "diff.commentsIndexBtn": "목록 ({count})",
+  "diff.repoSwitcherLabel": "저장소 전환"
 }

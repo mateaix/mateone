@@ -4864,5 +4864,9 @@
   "common.stopping": "Deteniendo…",
   "stream.loadOlderBtn": "Cargar {count} mensajes anteriores ({remaining} más)",
   "stream.loadAllOlderBtn": "Mostrar todo",
-  "stream.stoppedBeforeDispatchNotice": "Cancelado antes de enviar; tu mensaje se conservó"
+  "stream.stoppedBeforeDispatchNotice": "Cancelado antes de enviar; tu mensaje se conservó",
+  "diff.compactCommentsBtn": "Compacto",
+  "diff.expandCommentsBtn": "Expandido",
+  "diff.commentsIndexBtn": "Lista ({count})",
+  "diff.repoSwitcherLabel": "Cambiar repo"
 }

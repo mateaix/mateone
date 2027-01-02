@@ -90,7 +90,10 @@ import { resolveLiveWorkspaceRoot, useWorkspaceInspector } from './useWorkspaceI
 import { extractProjectWorktreeInfo } from '../projects/projectsStore';
 import { useWorkspaceArena } from './useWorkspaceArena';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
-import { useWorkspaceShortcuts } from './useWorkspaceShortcuts';
+import {
+  resolveInspectorCloseStep,
+  useWorkspaceShortcuts,
+} from './useWorkspaceShortcuts';
 import { resolveFailoverRetryTarget } from './quotaFailover';
 const GoalDialog = lazy(() =>
   import('./GoalDialog').then((m) => ({ default: m.GoalDialog })),
@@ -425,13 +428,14 @@ export function WorkspaceIdeView({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const triggerActiveRef = useRef(false);
+  const closeInspectorActionRef = useRef<() => void>(() => setInspectorOpen(false));
   useWorkspaceShortcuts({
     streaming,
     stopping,
     inspectorOpen,
     triggerActiveRef,
     onToggleInspector: () => setInspectorOpen((v) => !v),
-    onCloseInspector: () => setInspectorOpen(false),
+    onCloseInspector: () => closeInspectorActionRef.current(),
     onStopStream: () => {
       if (selectedId) {
         turnStopRegistryRef.current.noteStop(selectedId, 'escape');
@@ -452,6 +456,7 @@ export function WorkspaceIdeView({
     fileFilter,
     setFileFilter,
     selectedFile,
+    clearSelectedFile,
     filesError,
     gitContext,
     diffStaged,
@@ -491,6 +496,22 @@ export function WorkspaceIdeView({
   useEffect(() => {
     setHasInspectedChangeSet(Boolean(eng.inspectedChangeSet));
   }, [eng.inspectedChangeSet]);
+
+  closeInspectorActionRef.current = () => {
+    const step = resolveInspectorCloseStep({
+      inspectorTab,
+      hasSelectedFile: Boolean(selectedFile),
+      hasInspectedChangeSet: Boolean(eng.inspectedChangeSet),
+    });
+    if (step === 'close-file') {
+      clearSelectedFile();
+    } else if (step === 'clear-changeset') {
+      setHasInspectedChangeSet(false);
+      eng.setInspectedChangeSet(null);
+    } else {
+      setInspectorOpen(false);
+    }
+  };
 
   const resetToFreshChat = useCallback(() => {
     clearPendingNewSessionView();

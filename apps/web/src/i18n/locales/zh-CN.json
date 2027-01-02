@@ -4864,5 +4864,9 @@
   "common.stopping": "正在停止…",
   "stream.loadOlderBtn": "加载更早 {count} 条消息（还有 {remaining} 条）",
   "stream.loadAllOlderBtn": "展开全部",
-  "stream.stoppedBeforeDispatchNotice": "已在发送前取消，内容已保留"
+  "stream.stoppedBeforeDispatchNotice": "已在发送前取消，内容已保留",
+  "diff.compactCommentsBtn": "紧凑评论",
+  "diff.expandCommentsBtn": "展开评论",
+  "diff.commentsIndexBtn": "评论清单 ({count})",
+  "diff.repoSwitcherLabel": "切换仓库"
 }

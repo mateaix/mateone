@@ -715,6 +715,10 @@ fn desktop_window_close(window: tauri::Window) {
     let _ = window.close();
 }
 
+fn should_hide_on_close_request(window_label: &str, is_macos: bool) -> bool {
+    is_macos && window_label == "main"
+}
+
 #[tauri::command]
 fn desktop_window_start_dragging(window: tauri::Window) {
     let _ = window.start_dragging();
@@ -788,13 +792,20 @@ pub fn run() {
         .manage(open_files::OpenFilesState::with_initial_targets(initial_open_targets))
         .manage(drag_drop::DragDropState::default())
         .manage(ssh_bridge::SshDesktopState::open_default())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::DragDrop(drag_ev) = event {
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::DragDrop(drag_ev) => {
                 window
                     .app_handle()
                     .state::<drag_drop::DragDropState>()
                     .handle_window_event(drag_ev);
             }
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                if should_hide_on_close_request(window.label(), cfg!(target_os = "macos")) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            _ => {}
         })
         .setup(|app| {
             let state = app.state::<DaemonSupervisorState>();
@@ -875,6 +886,10 @@ pub fn run() {
         .expect("error while building MateOne desktop application");
 
     app.run(|app_handle, event| match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            open_files::focus_main_window(app_handle);
+        }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         RunEvent::Opened { urls } => {
             let raws: Vec<String> = urls.into_iter().map(|u| u.to_string()).collect();
@@ -1005,5 +1020,12 @@ mod tests {
         assert!(validate_external_url("file:///etc/passwd").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
         assert!(validate_external_url("https://example.com/\nrm").is_err());
+    }
+
+    #[test]
+    fn hides_only_main_window_on_macos_close_request() {
+        assert!(should_hide_on_close_request("main", true));
+        assert!(!should_hide_on_close_request("secondary", true));
+        assert!(!should_hide_on_close_request("main", false));
     }
 }
